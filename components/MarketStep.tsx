@@ -36,7 +36,7 @@ function Recommendation({ comparison, quoteUpdate }: { comparison: ReturnType<ty
       } else if (basis === "allowance-share") {
         reason = `候选市场的核算币种有差异，按可用于广告的实收占比比较。${name}为 ${percent.format(preferred.allowanceShare)}，${alternativeName}为 ${percent.format(alternative.allowanceShare)}。`;
       } else if (basis === "price-headroom") {
-        reason = `与${alternativeName}的${tiedBudget}，${name}的到手价离当地样本上限更远。`;
+        reason = `与${alternativeName}的${tiedBudget}。${name}的到手价比当地样本上限低 ${percent.format(preferred.priceHeadroom)}，${alternativeName}低 ${percent.format(alternative.priceHeadroom)}。`;
       } else {
         reason = `与${alternativeName}的${tiedBudget}，价格余量也相同，按候选顺序先试${name}。`;
       }
@@ -53,6 +53,7 @@ function Recommendation({ comparison, quoteUpdate }: { comparison: ReturnType<ty
           <h4>什么情况会改选</h4>
           {costChange && <p>其他条件相同时，{name}每单履约费用再增加 {amount(costChange.additionalFulfillment, preferred.market.costs.currency)}，{costChange.replacement ? `首选改为${costChange.replacement.market.candidate.name}` : "暂缓推荐试卖"}。</p>}
           {preferred.checkout !== null && <p>如果可比报价的最高含运价降到 {amount(preferred.checkout, preferred.market.costs.currency)} 以下，或当地需求依据失效，{evidenceReplacement ? `首选改为${evidenceReplacement.market.candidate.name}` : "暂缓推荐试卖"}。</p>}
+          <p>{preferred.market.reversal}</p>
         </div>
       </> : <><h3>暂缓确认首选市场</h3><p>补齐下方缺项或调整成本及售价后，页面会重新判断。仍可选择市场制作素材。</p></>}
       <div aria-live="polite" aria-atomic="true">{quoteUpdate && <p className="quote-update">{quoteUpdate}</p>}</div>
@@ -219,7 +220,7 @@ export default function MarketStep({ analysis, actualAdCosts, onActualAdCost, on
       : `${name}已新增一条报价，可比商品数量仍为 ${nextMarket.sampleCount} 个。`;
     const before = comparison.preferred?.market.candidate;
     const after = next.preferred?.market.candidate;
-    let outcome = after ? `首选改为${after.name}。` : "本次暂缓推荐试卖。";
+    let outcome = after ? `${before ? "首选改为" : "现在可先试"}${after.name}。` : "本次暂缓推荐试卖。";
     if (after?.country === before?.country) {
       outcome = after ? `首选仍为${after.name}。` : "本次仍需先补齐试投条件。";
       if (after && next.basis === "ad-allowance") outcome = `首选仍为${after.name}，每单可留给广告的钱更多。`;
