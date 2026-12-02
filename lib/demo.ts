@@ -81,6 +81,11 @@ const petQueries: Record<string, string> = {
   es: "fuente de agua para mascotas filtro bomba", zh: "宠物饮水器 滤芯 水泵",
 };
 
+const bicycleMountQueries: Record<string, string> = {
+  en: "bicycle phone mount", de: "Fahrrad Handyhalterung", fr: "support téléphone vélo",
+  es: "soporte móvil bicicleta", ja: "自転車 スマホホルダー", zh: "自行车手机支架",
+};
+
 const searchTerms: Record<string, [prices: string, reviews: string]> = {
   en: ["price shipping", "owner reviews common issues"], de: ["Preis Versand", "Erfahrungen Probleme"], ja: ["価格 送料", "口コミ 気になる点"],
   th: ["ราคา ค่าส่ง", "รีวิว ปัญหา"], ms: ["harga penghantaran", "ulasan masalah"], fr: ["prix livraison", "avis problèmes"],
@@ -93,7 +98,8 @@ export function candidateFor(country: string, product: Product): Candidate {
   const [currency, language] = locales[code] ?? [product.currency || "USD", "en"];
   const sampleMarket = fixtureFor(product)?.markets.find((market) => market.country === code);
   const topic = productTopic(product);
-  const term = sampleMarket?.term ?? (topic === "pet-water" ? (petQueries[language] ?? product.name) : product.name);
+  const translations = topic === "pet-water" ? petQueries : topic === "bicycle-mount" ? bicycleMountQueries : undefined;
+  const term = sampleMarket?.term ?? translations?.[language] ?? product.name;
   const [priceTerm, reviewTerm] = searchTerms[language] ?? searchTerms.en;
   const reason = sampleMarket?.reason ?? (topic === "pet-water"
     ? `在${name}调查同容量饮水器和耗材，验证滤芯供应和持续使用成本。`
@@ -114,10 +120,11 @@ export function demoPropose(product: Product, countries?: string[]): Proposal {
   const topic = productTopic(product);
   const suggested = fixture?.markets.map(({ country }) => country)
     ?? (topic === "pet-water" ? ["US", "JP", "DE"] : ["SG", "US", "JP"]);
-  const allCountries = [ ...(countries ?? []).flatMap((country) => normalizeCountry(country) ?? []), ...suggested ];
+  const selected = (countries ?? []).flatMap((country) => normalizeCountry(country) ?? []);
+  const allCountries = selected.length ? selected : suggested;
   const candidates = [...new Set(allCountries)].slice(0, 3).map((country) => candidateFor(country, product));
   const questions = fixture?.questions ?? (topic === "pet-water" ? petQuestions : defaultQuestions);
-  return { mode: fixture ? "demo" : "manual", candidates, questions };
+  return { mode: fixture ? "demo" : "manual", productName: product.name, candidates, questions };
 }
 
 export function defaultCosts(product: Product, candidate: Candidate): Costs {

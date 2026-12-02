@@ -1,4 +1,5 @@
 import type { AnalyzeRequest, CreativeRequest } from "../types";
+import { normalizeCountry } from "../demo";
 import { ProviderError, publicUrl } from "./providers";
 import { choice, type Contract, flag, InvalidShape, list, maybe, money, object, optional, record, text } from "./schema";
 
@@ -39,7 +40,7 @@ export const candidate = object({
   reason: text(500), researchFocus: text(500), queryTerms: list(text(360), 4),
 });
 
-const proposal = object({ questions: list(question, 3), candidates: list(candidate, 3, 1), mode: dataMode });
+const proposal = object({ questions: list(question, 3), candidates: list(candidate, 3, 1), mode: dataMode, productName: optional(text(160)) });
 
 const finding = object({ text: text(850), evidenceIds: list(text(100), 20) });
 const adaptation = object({
@@ -68,10 +69,12 @@ const validUrl: Contract<string> = {
 const evidence = object({
   id: text(100), country: region, product: text(240), title: text(300), quote: text(3200, 0), url: validUrl,
   date: text(40, 0), mode: dataMode, kind: choice("price", "demand", "barrier"),
-  source: optional(choice("zhihu-web", "zhihu-community", "tavily")),
+  marketScope: optional(text(400)),
+  source: optional(choice("zhihu-web", "zhihu-community", "tavily", "public-snapshot")),
   price: optional(object({
     amount: money, currency: moneyCode, shipping: choice("included", "excluded", "unknown"),
-    shippingAmount: optional(money), fx: optional(object({ rate: money, toCurrency: moneyCode, date: text(40) })),
+    shippingAmount: optional(money), shippingNote: optional(text(350)), shippingUrl: optional(validUrl),
+    fx: optional(object({ rate: money, toCurrency: moneyCode, date: text(40) })),
   })),
 });
 
@@ -91,9 +94,14 @@ function distinct(values: string[]) {
 
 export async function analyzeInput(request: Request): Promise<AnalyzeRequest> {
   const input = analyze.parse(await jsonBody(request));
-  if (!distinct(input.product.benefits.map(({ id }) => id)) || !distinct(input.countries ?? [])
+  const countries = input.countries?.map((value) => {
+    const country = normalizeCountry(value);
+    if (!country) throw new InvalidShape();
+    return country;
+  });
+  if (!distinct(input.product.benefits.map(({ id }) => id)) || !distinct(countries ?? [])
     || !distinct(input.proposal?.candidates.map(({ country }) => country) ?? [])) throw new InvalidShape();
-  return input;
+  return { ...input, countries };
 }
 
 export async function creativeInput(request: Request): Promise<CreativeRequest> {

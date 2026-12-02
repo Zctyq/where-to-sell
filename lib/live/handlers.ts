@@ -2,8 +2,9 @@ import { demoAnalyze, demoCreative, demoPropose } from "../demo";
 import { supportsDemoLanguage } from "../demo-creative";
 import { liveAnalyze, livePropose } from "./analysis";
 import { liveCreative } from "./creative";
-import { providerConfig } from "./providers";
+import { ProviderError, providerConfig, searchConfig } from "./providers";
 import { analyzeInput, creativeInput, errorResponse } from "./requests";
+import { withReviewedSnapshot } from "./reviewed-snapshot";
 
 type ServiceEnvironment = Record<string, string | undefined>;
 
@@ -11,17 +12,30 @@ export async function handleAnalyze(request: Request, env: ServiceEnvironment = 
   try {
     const { product, phase, proposal, countries, forceManual } = await analyzeInput(request);
     const config = forceManual ? null : providerConfig(env);
-    if (config && (phase === "propose" || !proposal || proposal.mode === "live")) {
-      if (phase === "propose") return Response.json(await livePropose(config, product, countries));
-      const confirmed = proposal ?? await livePropose(config, product, countries);
-      return Response.json(await liveAnalyze(config, product, confirmed, countries));
+    const research = forceManual ? null : searchConfig(env);
+    const priorCountries = countries?.length ? countries : proposal?.candidates.map(({ country }) => country);
+    const propose = async () => {
+      if (config) {
+        try {
+          return await livePropose(config, product, priorCountries);
+        } catch (error) {
+          if (!(error instanceof ProviderError)) throw error;
+        }
+      }
+      return demoPropose(product, priorCountries);
+    };
+    if (phase === "propose") return Response.json(await propose());
+    const confirmed = proposal && (!proposal.productName || proposal.productName === product.name) && !forceManual
+      ? proposal : await propose();
+    if (research) return Response.json(withReviewedSnapshot(await liveAnalyze(research, product, confirmed, countries, config), product));
+    const result = demoAnalyze(product, priorCountries, confirmed);
+    if (!forceManual && result.mode === "manual") {
+      for (const market of result.markets) {
+        market.missing.push("自动检索未运行（服务端缺知乎开放平台或 Tavily 检索凭证）");
+        market.rationale.text = "先补齐当地买家反馈、零售报价、单件运费和每单成本，再评估试卖。";
+      }
     }
-    const priorCountries = proposal?.candidates.map(({ country }) => country) ?? countries;
-    const proposed = proposal && !forceManual && proposal.mode !== "live" && phase !== "propose"
-      ? proposal
-      : demoPropose(product, priorCountries);
-    if (phase === "propose") return Response.json(proposed);
-    return Response.json(demoAnalyze(product, priorCountries, proposed));
+    return Response.json(forceManual ? result : withReviewedSnapshot(result, product));
   } catch (error) {
     return errorResponse(error);
   }

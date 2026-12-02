@@ -26,15 +26,15 @@ function marketSources(market) {
   const retailQuote = `Price: ${price}, ${shipping}.`;
   return {
     retail: {
-      Url: `${storefront}?id=101&utm_source=search#price`, Title: "Pet fountain listing", ContentText: retailQuote,
+      Url: `${storefront}?id=101&utm_source=search#price`, Title: `${name} Pet fountain listing`, ContentText: retailQuote,
     },
     retailDuplicate: {
-      Url: `${storefront}?id=101&fbclid=tracking#reviews`, Title: "Pet fountain listing", ContentText: retailQuote,
+      Url: `${storefront}?id=101&fbclid=tracking#reviews`, Title: `${name} Pet fountain listing`, ContentText: retailQuote,
     },
     retailOther: {
-      Url: `${storefront}?id=102&utm_source=search`, Title: "Second pet fountain listing", ContentText: retailQuote,
+      Url: `${storefront}?id=102&utm_source=search`, Title: `${name} Second pet fountain listing`, ContentText: retailQuote,
     },
-    review: { Url: `https://review.example/${country}`, Title: "Buyer review", ContentText: "My cat uses this fountain every day." },
+    review: { Url: `https://review.example/${country}`, Title: `${name} Buyer review`, ContentText: "My cat uses this fountain every day." },
     seller: {
       Url: `https://www.zhihu.com/question/seller-${country}`, Title: `${name}饮水器售后经验`,
       ContentText: `我们在${name}销售宠物饮水器，买家询问滤芯的更换频率。`,
@@ -74,7 +74,7 @@ function marketResearchResponse(request, independentDemand) {
     assert.equal(source.community, community);
     return [{
       sourceId: source.id, product: name === "retailOther" ? "第二款宠物饮水器" : "宠物饮水器",
-      quote: source.content, kind: isPrice ? "price" : "demand", price,
+      quote: source.content, kind: isPrice ? "price" : "demand", price, marketScope: null,
     }];
   });
   const seller = request.sources.find(({ url }) => url === originals.seller.Url);
@@ -178,11 +178,15 @@ test("community outage preserves independent web research and marks sources inco
   }
 });
 
-test("a main web search timeout returns a retryable analysis error", async (context) => {
+test("web search timeouts identify unavailable local evidence while keeping market results", async (context) => {
   mockProviders(context, { webTimesOut: true });
   const response = await research();
-  assert.equal(response.status, 502);
+  assert.equal(response.status, 200);
   const result = await response.json();
-  assert.equal(result.retryable, true);
-  assert.match(result.error, /请求超时/);
+  assert.equal(result.markets.length, 3);
+  assert.ok(result.evidence.every(({ source }) => source === "zhihu-community"));
+  for (const { missing } of result.markets) {
+    assert.ok(missing.some((item) => /当地零售报价检索未完成.*请求超时/.test(item)));
+    assert.ok(missing.some((item) => /当地需求与买家反馈检索未完成.*请求超时/.test(item)));
+  }
 });

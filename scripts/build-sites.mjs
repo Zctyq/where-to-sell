@@ -1,6 +1,6 @@
 import { build } from "esbuild";
 import { readdir, readFile } from "node:fs/promises";
-import { basename, extname, resolve } from "node:path";
+import { basename, extname, resolve, sep } from "node:path";
 
 const client = await build({
   entryPoints: ["deploy/client.tsx"],
@@ -16,6 +16,7 @@ const client = await build({
 
 const mime = {
   ".css": "text/css; charset=utf-8",
+  ".html": "text/html; charset=utf-8",
   ".ico": "image/x-icon",
   ".js": "text/javascript; charset=utf-8",
   ".png": "image/png",
@@ -25,9 +26,9 @@ const mime = {
 const assets = Object.fromEntries(client.outputFiles.map((file) => [
   `/${basename(file.path)}`, { mime: mime[extname(file.path)], base64: Buffer.from(file.contents).toString("base64") },
 ]));
-for (const file of await readdir("public")) {
+for (const file of await readdir("public", { recursive: true })) {
   if (!mime[extname(file)]) continue;
-  assets[`/${file}`] = { mime: mime[extname(file)], base64: (await readFile(resolve("public", file))).toString("base64") };
+  assets[`/${file.split(sep).join("/")}`] = { mime: mime[extname(file)], base64: (await readFile(resolve("public", file))).toString("base64") };
 }
 
 const html = `<!doctype html>

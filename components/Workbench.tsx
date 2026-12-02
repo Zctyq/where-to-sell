@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import ProductStep from "./ProductStep";
-import MarketStep from "./MarketStep";
+import MarketStep, { evidenceModeLabel, shippingSummary } from "./MarketStep";
 import CreativeStep, { createCreativeSettings, type CreativeSettings } from "./CreativeStep";
 import { samples } from "@/lib/demo";
 import { amount, externalUrl, isZhihuCommunity, modeLabel, searchSourceLabel } from "@/lib/format";
@@ -26,6 +26,8 @@ interface Plan {
   country: string;
   creatives: Record<string, CreativeSettings>;
 }
+
+type SavedPlan = Plan & { previousPlan?: Plan | null };
 
 const emptyProduct: Product = { name: "", use: "", benefits: [], planned: [], changes: [], price: null, cost: null, currency: "USD", answers: {} };
 const initialPlan: Plan = { step: 0, product: emptyProduct, image: "", proposal: null, analysis: null, countries: [], forceManual: false, country: "", creatives: {} };
@@ -82,6 +84,7 @@ function DetailDialog({ detail, onClose, onBack, canGoBack, children }: {
 
 export default function Workbench() {
   const [plan, setPlan] = useState<Plan>(initialPlan);
+  const [previousPlan, setPreviousPlan] = useState<Plan | null>(null);
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -94,7 +97,12 @@ export default function Workbench() {
 
   useEffect(() => {
     let alive = true;
-    loadPlan<Plan>().then((saved) => { if (alive && saved?.product && saved.creatives) setPlan(saved); })
+    loadPlan<SavedPlan>().then((saved) => {
+      if (!alive || !saved?.product || !saved.creatives) return;
+      const { previousPlan: savedPreviousPlan, ...currentPlan } = saved;
+      setPlan(currentPlan);
+      setPreviousPlan(savedPreviousPlan ?? null);
+    })
       .catch(() => { if (alive) setStorageNotice("当前浏览器禁止保存方案。本次仍可使用工作台。"); })
       .finally(() => { if (alive) setReady(true); });
     return () => { alive = false; pending.current?.abort(); };
@@ -103,10 +111,10 @@ export default function Workbench() {
   useEffect(() => {
     if (!ready) return;
     const timer = window.setTimeout(() => {
-      savePlan(plan).catch(() => setStorageNotice("方案暂时无法保存到此浏览器。"));
+      savePlan({ ...plan, previousPlan }).catch(() => setStorageNotice("方案暂时无法保存到此浏览器。"));
     }, 160);
     return () => window.clearTimeout(timer);
-  }, [plan, ready]);
+  }, [plan, previousPlan, ready]);
 
   const showAtTop = () => requestAnimationFrame(() => heading.current?.scrollIntoView({ behavior: "instant", block: "start" }));
   const goTo = (step: Step) => {
@@ -194,6 +202,27 @@ export default function Workbench() {
     setUploadNotice("");
     setError("");
     setPlan({ ...initialPlan, product: sample.product, image: sample.image });
+  };
+
+  const newProduct = () => {
+    uploadCount.current++;
+    setUploadNotice("");
+    setError("");
+    setDetails([]);
+    setPreviousPlan(plan);
+    setPlan({ ...initialPlan, countries: plan.countries });
+    requestAnimationFrame(() => document.getElementById("product-name")?.focus());
+  };
+
+  const restorePrevious = () => {
+    if (!previousPlan) return;
+    uploadCount.current++;
+    setUploadNotice("");
+    setError("");
+    setDetails([]);
+    setPreviousPlan(plan);
+    setPlan(previousPlan);
+    showAtTop();
   };
 
   const propose = async (countries: string[] = [], forceManual = false) => {
@@ -286,12 +315,13 @@ export default function Workbench() {
   const pointIsDemo = Boolean(confirmedPoint && samples.find((sample) => sample.id === plan.product.sampleId)
     ?.product.benefits.some((point) => point.id === confirmedPoint.id && point.text === confirmedPoint.text));
   const showEvidence = (id: string) => setDetails((current) => [...current, { type: "evidence", id }]);
-  const evidenceItems = (ids: string[]) => ids.length > 0 ? <div className="detail-sources">
-    {ids.map((id) => {
-      const evidence = currentEvidence.find((item) => item.id === id);
-      return evidence && <button type="button" key={id} className="source-row" onClick={() => showEvidence(id)}><b>{id}</b><span>{evidence.title}</span><span className={`badge mode-${evidence.mode}`}>{modeLabel[evidence.mode]}</span></button>;
-    })}
-  </div> : <p className="notice notice-info">待验证假设 · 暂无对应市场证据。</p>;
+  const evidenceItems = (ids: string[]) => {
+    const sources = ids.flatMap((id) => currentEvidence.find((item) => item.id === id) ?? []);
+    if (!sources.length) return <p className="notice notice-info">待验证假设 · 暂无对应市场证据。</p>;
+    return <div className="detail-sources">{sources.map((item) => <button type="button" key={item.id} className="source-row" onClick={() => showEvidence(item.id)}>
+      <b>{item.id}</b><span>{item.title}</span><span className={`badge mode-${item.mode}`}>{evidenceModeLabel(item)}</span>
+    </button>)}</div>;
+  };
 
   return <>
     <header className="site-header"><div className="site-header-inner">
@@ -321,11 +351,12 @@ export default function Workbench() {
         </nav>
         {storageNotice && <p className="notice notice-info" role="status">{storageNotice}</p>}
         {uploadNotice && <p className="notice notice-error" role="alert">{uploadNotice}</p>}
+        {ready && previousPlan && <button type="button" className="button button-secondary previous-product" disabled={Boolean(busy)} onClick={restorePrevious}>切换到「{previousPlan.product.name.trim() || "未命名商品"}」</button>}
         {!ready && <section className="work-panel" aria-busy="true"><h2>正在打开工作台…</h2></section>}
         {ready && plan.step === 0 && <ProductStep product={plan.product} image={plan.image} samples={samples} proposal={plan.proposal}
           countries={plan.countries} busy={busy} error={error} onProduct={changeProduct} onSample={selectSample} onImage={changeImage} onPropose={propose} onResearch={research} />}
-        {ready && plan.step === 1 && plan.analysis && <MarketStep analysis={plan.analysis} onCosts={updateCosts} onAddEvidence={addEvidence}
-          onEvidence={showEvidence} onFinding={(title, finding) => setDetails([{ type: "finding", title, finding }])} onChoose={choose} onBack={() => goTo(0)} />}
+        {ready && plan.step === 1 && plan.analysis && <MarketStep analysis={plan.analysis} productName={plan.product.name} onCosts={updateCosts} onAddEvidence={addEvidence}
+          onEvidence={showEvidence} onFinding={(title, finding) => setDetails([{ type: "finding", title, finding }])} onChoose={choose} onBack={() => goTo(0)} onNewProduct={newProduct} />}
         {ready && plan.step === 2 && market && plan.analysis && <section className="work-panel">
           <div className="panel-heading"><div><h2>适配与推广</h2><p>{plan.product.name} · {market.candidate.name}</p></div><span className={`badge mode-${plan.analysis.mode}`}>{modeLabel[plan.analysis.mode]}</span></div>
           <CreativeStep key={plan.country} product={plan.product} market={market} image={plan.image} mode={plan.analysis.mode}
@@ -337,7 +368,7 @@ export default function Workbench() {
         {ready && plan.step === 2 && <button type="button" className="button button-secondary" onClick={() => goTo(1)}>返回市场比较</button>}
       </div>
     </main>
-    <footer className="site-footer"><strong>择港</strong><span>最近一次方案保存在当前浏览器。</span></footer>
+    <footer className="site-footer"><strong>择港</strong><span>商品方案保存在当前浏览器。</span></footer>
     {ready && <datalist id="currency-codes">{Intl.supportedValuesOf("currency").map((currency) => <option key={currency} value={currency} />)}</datalist>}
     {detail && <DetailDialog detail={detail} onClose={() => setDetails([])} canGoBack={details.length > 1} onBack={() => setDetails((current) => current.slice(0, -1))}>
       {detail.type === "finding" && <><h2 id="detail-title">{detail.title}</h2><p>{detail.finding.text}</p>{evidenceItems(detail.finding.evidenceIds)}</>}
@@ -349,14 +380,18 @@ export default function Workbench() {
         const item = currentEvidence.find((evidence) => evidence.id === detail.id);
         if (!item) return <h2 id="detail-title">证据已更新</h2>;
         const url = externalUrl(item.url);
-        return <><h2 id="detail-title">{item.title}</h2><div className="evidence-row"><span className={`badge mode-${item.mode}`}>{modeLabel[item.mode]}</span><span className="badge">{item.id}</span></div>
+        const shippingUrl = externalUrl(item.price?.shippingUrl ?? "");
+        return <><h2 id="detail-title">{item.title}</h2><div className="evidence-row"><span className={`badge mode-${item.mode}`}>{evidenceModeLabel(item)}</span><span className="badge">{item.id}</span></div>
           <blockquote className="detail-quote">{item.quote}</blockquote>
           <dl className="detail-data">
-            {item.source && <><dt>检索来源</dt><dd>{searchSourceLabel[item.source]}</dd></>}
+            {item.source && <><dt>资料来源</dt><dd>{searchSourceLabel[item.source]}</dd></>}
             {isZhihuCommunity(item) && <><dt>资料类型</dt><dd>知乎社区经验 · 适用范围以原文为准</dd></>}
-            <dt>市场</dt><dd>{plan.analysis?.candidates.find((entry) => entry.country === item.country)?.name ?? item.country}</dd>
-            <dt>可比商品</dt><dd>{item.product}</dd><dt>采集日期</dt><dd>{item.date}</dd>
-            {item.price && <><dt>原始报价</dt><dd>{amount(item.price.amount, item.price.currency)}</dd><dt>运费口径</dt><dd>{item.price.shipping === "included" ? "已含运费" : item.price.shipping === "excluded" ? `未含运费${item.price.shippingAmount === undefined ? "，运费待查" : `，运费 ${amount(item.price.shippingAmount, item.price.currency)}`}` : "运费未知"}</dd>
+            <dt>适用市场</dt><dd>{plan.analysis?.candidates.find((entry) => entry.country === item.country)?.name ?? item.country}</dd>
+            {item.marketScope && <><dt>市场依据</dt><dd>{item.marketScope}</dd></>}
+            <dt>可比商品</dt><dd>{item.product}</dd><dt>采集日期</dt><dd><time dateTime={item.date}>{item.date}</time></dd>
+            {item.price && <><dt>原始报价</dt><dd>{amount(item.price.amount, item.price.currency)}</dd><dt>运费口径</dt><dd>{shippingSummary(item.price)}</dd>
+              {item.price.shippingNote && <><dt>配送说明</dt><dd>{item.price.shippingNote}</dd></>}
+              {shippingUrl && <><dt>配送规则</dt><dd><a href={shippingUrl} target="_blank" rel="noreferrer">打开原文</a></dd></>}
               {item.price.fx && <><dt>汇率</dt><dd>1 {item.price.currency} = {item.price.fx.rate} {item.price.fx.toCurrency} · {item.price.fx.date}</dd></>}</>}
           </dl>
           {url && <p><a className="source-url" href={url} target="_blank" rel="noreferrer">打开来源网页</a></p>}
