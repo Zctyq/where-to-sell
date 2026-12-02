@@ -276,16 +276,16 @@ export default function Workbench() {
     }
   };
 
-  const research = async () => {
+  const research = async (forceManual = plan.forceManual) => {
     if (!plan.proposal) return;
     const product = tidyProduct(plan.product);
     product.answers = Object.fromEntries(plan.proposal.questions.map((question) => [question.id, product.answers[question.id]?.trim() || "未知"]));
     const controller = begin("research");
     try {
-      const analysis = await analyze<Analysis>({ product, countries: plan.countries, proposal: plan.proposal, phase: "research", forceManual: plan.forceManual }, controller.signal);
+      const analysis = await analyze<Analysis>({ product, countries: plan.countries, proposal: plan.proposal, phase: "research", forceManual }, controller.signal);
       if (!controller.signal.aborted) {
         focusNextStage.current = true;
-        setPlan((current) => ({ ...current, step: 1, product, analysis, country: "", creatives: {}, actualAdCosts: {} }));
+        setPlan((current) => ({ ...current, step: 1, product, analysis, forceManual, country: "", creatives: {}, actualAdCosts: {} }));
       }
     } catch (err) {
       if (!controller.signal.aborted) setError({ phase: "research", message: (err as Error).message });

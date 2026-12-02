@@ -17,10 +17,26 @@ interface Props {
   onImage: (file: File | null) => void;
   onSample: (sample: Sample) => void;
   onPropose: (countries?: string[], forceManual?: boolean) => void;
-  onResearch: () => void;
+  onResearch: (forceManual?: boolean) => void;
 }
 
 const changeOptions = ["配色与外观", "功能与尺寸", "包装与说明", "配件"];
+
+function CountryFields({ countries, onChange }: { countries: string[]; onChange: (countries: string[]) => void }) {
+  return <div className="country-fields">
+    {[0, 1, 2].map((index) => <label key={index}>国家 {index + 1}
+      <select value={countries[index] ?? ""} onChange={(event) => {
+        const next = Array.from({ length: 3 }, (_, position) => countries[position] ?? "");
+        next[index] = event.target.value;
+        onChange(next);
+      }}>
+        <option value="">未选择</option>
+        {countryOptions.map((item) => <option value={item.code} key={item.code}>{item.name}</option>)}
+      </select>
+    </label>)}
+    <p>可自选 1–3 个国家。全部留空时，系统会推荐 3 个。</p>
+  </div>;
+}
 
 export function Upload({ image, onImage }: Pick<Props, "image" | "onImage">) {
   const id = useId();
@@ -52,11 +68,20 @@ export default function ProductStep(props: Props) {
   const { product, image, samples, proposal, countries, busy, error, onProduct, onImage, onSample, onPropose, onResearch } = props;
   const [countriesOpen, setCountriesOpen] = useState(countries.length > 0);
   const [countryDraft, setCountryDraft] = useState<string[]>(countries);
-  const customCount = countryDraft.filter(Boolean).length;
-  const hasDuplicate = new Set(countryDraft.filter(Boolean)).size !== customCount;
+  const [countryEdit, setCountryEdit] = useState<{ proposal: Proposal; countries: string[] } | null>(null);
+  const countryEditorId = useId();
+  const editor = countryEdit?.proposal === proposal ? countryEdit : null;
+  const editedCountries = editor?.countries.filter(Boolean) ?? [];
+  const editorHasDuplicate = new Set(editedCountries).size !== editedCountries.length;
+  const requestedCountries = countryDraft.filter(Boolean);
+  const hasDuplicate = new Set(requestedCountries).size !== requestedCountries.length;
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    onPropose(countryDraft.filter(Boolean));
+    onPropose(requestedCountries);
+  };
+  const updateCandidates = (forceManual = false) => {
+    setCountryDraft(editedCountries);
+    onPropose(editedCountries, forceManual);
   };
 
   return <>
@@ -105,27 +130,17 @@ export default function ProductStep(props: Props) {
                 </div></div>
                 <div className="country-control">
                   <button type="button" className="text-button" aria-expanded={countriesOpen} onClick={() => setCountriesOpen(!countriesOpen)}>自选国家 {countriesOpen ? "−" : "＋"}</button>
-                  {countriesOpen && <div className="country-fields">
-                    {[0, 1, 2].map((index) => <label key={index}>国家 {index + 1}<select value={countryDraft[index] ?? ""} onChange={(event) => setCountryDraft((current) => {
-                      const next = [current[0] ?? "", current[1] ?? "", current[2] ?? ""];
-                      next[index] = event.target.value;
-                      return next;
-                    })}>
-                      <option value="">未选择</option>
-                      {countryOptions.map((item) => <option value={item.code} key={item.code}>{item.name}</option>)}
-                    </select></label>)}
-                    <p>可自选 1–3 个国家。全部留空时，系统会推荐 3 个。</p>
-                  </div>}
+                  {countriesOpen && <CountryFields countries={countryDraft} onChange={setCountryDraft} />}
                 </div>
               </div>
             </details>
             {hasDuplicate && <p className="notice notice-error" role="status">自选国家有重复，请展开补充资料并更换。</p>}
             <div className="form-actions">
               <button disabled={hasDuplicate} type="submit" className="button button-primary">{busy === "propose" ? "正在寻找候选市场…" : "找候选市场"}</button>
-              {error && <button type="button" className="button button-secondary" onClick={() => onPropose(countryDraft.filter(Boolean), true)}>继续使用离线数据</button>}
+              {error?.phase === "propose" && !editor && <button type="button" className="button button-secondary" onClick={() => onPropose(requestedCountries, true)}>继续使用离线数据</button>}
             </div>
           </fieldset>
-          {error?.phase === "propose" && <p className="notice notice-error" role="alert">{error.message}</p>}
+          {error?.phase === "propose" && !editor && <p className="notice notice-error" role="alert">{error.message}</p>}
         </form>
         <aside className="product-aside">
           <h3>商品图片</h3>
@@ -143,7 +158,31 @@ export default function ProductStep(props: Props) {
       </div>
     </section>
     {proposal && <section className="work-panel proposal-panel" id="candidate-plan" aria-busy={busy === "research"}>
-      <div className="panel-heading"><div><h2 tabIndex={-1}>确认要比较的市场</h2><p>下方是本次候选市场。了解更多商品细节，也能帮你判断当地需求。</p></div>{proposal.mode !== "manual" && <span className={`badge mode-${proposal.mode}`}>{modeLabel[proposal.mode]}</span>}</div>
+      <div className="panel-heading"><div><h2 tabIndex={-1}>确认要比较的市场</h2><p>默认比较下方全部 {proposal.candidates.length} 个候选市场。只想比较其中几个，点「更改比较国家」，把其余国家设为「未选择」。</p></div>{proposal.mode !== "manual" && <span className={`badge mode-${proposal.mode}`}>{modeLabel[proposal.mode]}</span>}</div>
+      <div className="form-actions proposal-actions">
+        <button type="button" className="button button-primary" onClick={() => onResearch()} disabled={Boolean(busy) || Boolean(editor)}>{busy === "research" ? "正在比较市场…" : error?.phase === "research" ? "重试市场比较" : "查看市场比较"}</button>
+        <button type="button" className="button button-secondary" disabled={Boolean(busy)} aria-expanded={Boolean(editor)} aria-controls={countryEditorId}
+          onClick={() => setCountryEdit(editor ? null : { proposal, countries: proposal.candidates.map(({ country }) => country) })}>
+          {editor ? "取消更改" : "更改比较国家"}
+        </button>
+      </div>
+      <div id={countryEditorId} hidden={!editor}>
+        {editor && <fieldset className="form-fields proposal-country-editor" disabled={Boolean(busy)}>
+          <legend className="visually-hidden">更改比较国家</legend>
+          <CountryFields countries={editor.countries} onChange={(countries) => setCountryEdit({ proposal, countries })} />
+          {editorHasDuplicate && <p className="notice notice-error" role="status">请选不同的国家。</p>}
+          <div className="form-actions">
+            <button type="button" className="button button-primary" disabled={editorHasDuplicate}
+              onClick={() => updateCandidates()}>{busy === "propose" ? "正在更新候选市场…" : "更新候选市场"}</button>
+            {error?.phase === "propose" && <button type="button" className="button button-secondary" disabled={editorHasDuplicate}
+              onClick={() => updateCandidates(true)}>继续使用离线数据</button>}
+          </div>
+        </fieldset>}
+      </div>
+      {error && (error.phase === "research" || editor) && <div className="notice notice-error" role="alert">
+        <p>{error.message}</p>
+        {error.phase === "research" && !editor && <button className="text-button" type="button" onClick={() => onResearch(true)}>继续使用离线数据</button>}
+      </div>}
       <div className={`candidate-grid market-count-${proposal.candidates.length}`}>
         {proposal.candidates.map((candidate) => <article className="candidate-card" key={candidate.country}>
           <h3>{candidate.name} <span>{candidate.country}</span></h3>
@@ -160,8 +199,6 @@ export default function ProductStep(props: Props) {
             onChange={(event) => onProduct({ ...product, answers: { ...product.answers, [question.id]: event.target.value } }, "answer")} />
         </label>)}</div>
       </>}
-      {error?.phase === "research" && <p className="notice notice-error" role="alert">{error.message}</p>}
-      <button type="button" className="button button-primary" onClick={onResearch} disabled={Boolean(busy)}>{busy === "research" ? "正在比较市场…" : error?.phase === "research" ? "重试市场比较" : "查看市场比较"}</button>
     </section>}
   </>;
 }
