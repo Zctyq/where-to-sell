@@ -6,12 +6,15 @@
 
 ## 本地启动
 
-需要 Node.js 20.9 或以上。进入项目根目录后运行：
+需要 Node.js 20.9 或以上。进入项目根目录，安装依赖并准备本机配置：
 
 ```bash
 npm ci
-npm run dev
+cp -n .env.example .env.local
+openssl rand -hex 32
 ```
+
+在 `.env.local` 中为 `WORKBENCH_PASSWORD` 填写本机使用的登录密码，将上一步生成的随机串填入 `WORKBENCH_SESSION_SECRET`，保存后运行 `npm run dev`。工作台目前使用一个共享账号 `welcome`。公网密码和会话密钥由 Sites 的服务端机密配置管理。会话有效期为 8 小时，可在工作台顶部退出。更换密码或会话密钥会使之前签发的会话失效。
 
 打开 [本地工作台](http://localhost:3000)。生产模式运行 `npm run build`，然后运行 `npm start`。`npm run typecheck` 检查 TypeScript。Sites 部署构建用 `npm run build:sites`，输出与 Next.js 共用页面及 API 逻辑的 Worker。
 

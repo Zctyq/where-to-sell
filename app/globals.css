@@ -46,6 +46,8 @@ a { color: var(--brand-dark); }
 .brand-icon { display: grid; place-items: center; width: 35px; height: 35px; border-radius: 10px; color: var(--lime); background: #5135b1; font-size: 1.22rem; line-height: 1; }
 .header-caption { padding-left: 16px; border-left: 1px solid var(--line); font-size: .875rem; color: var(--muted); }
 .header-event { margin-left: auto; color: var(--muted); font-size: .875rem; }
+.header-logout { flex: 0 0 auto; }
+.header-logout .button { min-height: 36px; padding: 6px 11px; white-space: nowrap; }
 .workbench { max-width: 1248px; margin: 0 auto; padding: 27px 32px 52px; }
 .hero {
   position: relative;
@@ -289,6 +291,7 @@ a { color: var(--brand-dark); }
   .site-header-inner, .workbench, .site-footer { padding-left: 14px; padding-right: 14px; }
   .site-header-inner { min-height: 58px; gap: 7px; }
   .header-event { display: none; }
+  .header-logout { margin-left: auto; }
   .header-caption { padding-left: 8px; }
   .workbench { padding-top: 14px; }
   .hero { min-height: 188px; border-radius: 17px; }

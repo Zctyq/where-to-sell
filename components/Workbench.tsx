@@ -298,6 +298,9 @@ export default function Workbench() {
       <div className="wordmark"><span className="brand-icon" aria-hidden>✳</span><span>这款卖哪儿？</span></div>
       <span className="header-caption">出海试卖工作台</span>
       <span className="header-event">知乎黑客松 S3 · AI × 出海</span>
+      <form className="header-logout" method="post" action="/api/session/logout">
+        <button className="button button-secondary" type="submit">退出登录</button>
+      </form>
     </div></header>
     <main className="workbench">
       <section className="hero" aria-labelledby="workbench-title">
