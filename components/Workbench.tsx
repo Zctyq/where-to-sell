@@ -333,6 +333,16 @@ export default function Workbench() {
     return { ...current, creatives, analysis: { ...current.analysis, markets, evidence: [...current.analysis.evidence, evidence] } };
   });
 
+  const updateQuotes = (country: string, quotes: Evidence[]) => setPlan((current) => {
+    if (!current.analysis) return current;
+    const updates = new Map(quotes.map(({ id, price }) => [id, price]));
+    const evidence = current.analysis.evidence.map((item) => {
+      const price = updates.get(item.id);
+      return price && item.country === country && item.kind === "price" ? { ...item, price } : item;
+    });
+    return { ...current, analysis: { ...current.analysis, evidence } };
+  });
+
   const choose = (country: string) => {
     focusNextStage.current = true;
     setPlan((current) => {
@@ -417,7 +427,7 @@ export default function Workbench() {
             countries={plan.countries} busy={busy} error={error} onProduct={changeProduct} onSample={selectSample} onImage={changeImage} onPropose={propose} onResearch={research} />}
           {plan.step === 1 && plan.analysis && <MarketStep analysis={plan.analysis} productName={plan.product.name} onNewProduct={newProduct} initialCountry={plan.country} actualAdCosts={plan.actualAdCosts ?? {}}
             onActualAdCost={(country, actual) => setPlan((current) => ({ ...current, actualAdCosts: { ...current.actualAdCosts, [country]: actual } }))}
-            onCosts={updateCosts} onAddEvidence={addEvidence}
+            onCosts={updateCosts} onAddEvidence={addEvidence} onUpdateQuotes={updateQuotes}
             onEvidence={showEvidence} onFinding={(title, finding) => setDetails([{ type: "finding", title, finding }])} onChoose={choose} onBack={() => goTo(0)} />}
           {plan.step === 2 && market && plan.analysis && <section className="work-panel">
             <div className="panel-heading"><div><h2 tabIndex={-1}>制作当地语言广告</h2><p>{plan.product.name} · {market.candidate.name}</p></div><span className={`badge mode-${plan.analysis.mode}`}>{modeLabel[plan.analysis.mode]}</span></div>
@@ -455,7 +465,7 @@ export default function Workbench() {
             {item.price && <><dt>原始报价</dt><dd>{amount(item.price.amount, item.price.currency)}</dd><dt>运费口径</dt><dd>{shippingSummary(item.price)}</dd>
               {item.price.shippingNote && <><dt>配送说明</dt><dd>{item.price.shippingNote}</dd></>}
               {shippingUrl && <><dt>配送规则</dt><dd><a href={shippingUrl} target="_blank" rel="noreferrer">打开原文</a></dd></>}
-              {item.price.fx && <><dt>汇率</dt><dd>1 {item.price.currency} = {item.price.fx.rate} {item.price.fx.toCurrency} · {item.price.fx.date}</dd></>}</>}
+              {item.price.fx && <><dt>汇率</dt><dd>1 {item.price.currency} = {item.price.fx.rate} {item.price.fx.toCurrency} · <time dateTime={item.price.fx.date}>{item.price.fx.date}</time>{item.price.fx.source === "manual" && " · 用户填报"}</dd></>}</>}
           </dl>
           {url && <p><a className="source-url" href={url} target="_blank" rel="noreferrer">打开来源网页</a></p>}
         </>;

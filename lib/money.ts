@@ -25,12 +25,23 @@ export function calculateProfitGap(allowance: number | null, actual: number | nu
   return roundMoney(allowance - actual);
 }
 
-export function evidenceLandingPrice(price: EvidencePrice | undefined, currency: string): number | null {
-  if (!price || !isAmount(price.amount) || price.shipping === "unknown") return null;
+export function assessEvidenceLandingPrice(price: EvidencePrice | undefined, currency: string) {
+  if (!price || !isAmount(price.amount)) return { value: null, issue: "price" } as const;
   const shipping = price.shipping === "included" ? 0 : price.shippingAmount;
-  if (!isAmount(shipping)) return null;
+  if (price.shipping === "unknown" || !isAmount(shipping)) return { value: null, issue: "shipping" } as const;
   const localPrice = price.amount + shipping;
-  if (price.currency.toUpperCase() === currency.toUpperCase()) return roundMoney(localPrice);
-  if (price.fx?.toCurrency.toUpperCase() !== currency.toUpperCase() || !isAmount(price.fx.rate) || price.fx.rate === 0 || !price.fx.date) return null;
-  return roundMoney(localPrice * price.fx.rate);
+  let converted = localPrice;
+  if (price.currency.toUpperCase() !== currency.toUpperCase()) {
+    const fx = price.fx;
+    if (!fx || fx.toCurrency.toUpperCase() !== currency.toUpperCase() || !isAmount(fx.rate) || fx.rate === 0 || !fx.date.trim()) {
+      return { value: null, issue: "rate" } as const;
+    }
+    converted *= fx.rate;
+  }
+  const value = roundMoney(converted);
+  return Number.isFinite(value) ? { value, issue: null } as const : { value: null, issue: "price" } as const;
+}
+
+export function evidenceLandingPrice(price: EvidencePrice | undefined, currency: string): number | null {
+  return assessEvidenceLandingPrice(price, currency).value;
 }

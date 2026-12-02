@@ -46,7 +46,7 @@ export interface EvidencePrice {
   shippingAmount?: number;
   shippingNote?: string;
   shippingUrl?: string;
-  fx?: { rate: number; toCurrency: string; date: string };
+  fx?: { rate: number; toCurrency: string; date: string; source?: "manual" };
 }
 
 export interface Evidence {

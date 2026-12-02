@@ -75,7 +75,7 @@ const evidence = object({
   price: optional(object({
     amount: money, currency: moneyCode, shipping: choice("included", "excluded", "unknown"),
     shippingAmount: optional(money), shippingNote: optional(text(350)), shippingUrl: optional(validUrl),
-    fx: optional(object({ rate: money, toCurrency: moneyCode, date: text(40) })),
+    fx: optional(object({ rate: money, toCurrency: moneyCode, date: text(40), source: optional(choice("manual")) })),
   })),
 });
 

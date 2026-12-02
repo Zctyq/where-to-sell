@@ -3,7 +3,7 @@ import test from "node:test";
 import { loadModule } from "./bundle.mjs";
 
 const { assessMarket, compareMarkets } = await loadModule("lib/market.ts");
-const { calculateAdAllowance, calculateProfitGap } = await loadModule("lib/money.ts");
+const { assessEvidenceLandingPrice, calculateAdAllowance, calculateProfitGap } = await loadModule("lib/money.ts");
 
 function market(country, fulfillment, currency = "USD", revenue = 30) {
   return {
@@ -91,6 +91,30 @@ test("duplicate and unknown-shipping offers stay viewable without inflating the 
   assert.equal(assessment.sampleCount, 1);
   assert.equal(assessment.priceHigh, 28);
   assert.equal(assessment.verdict, "adjust");
+});
+
+test("the same foreign quote enters and leaves comparison with its exchange rate and shipping terms", () => {
+  const candidate = market("DE", 3);
+  const item = quote("DE", "Dated quote", 20, { currency: "EUR", shipping: "excluded", shippingAmount: 5 });
+  const analysis = plan([candidate], [item]);
+  const assess = () => assessMarket(candidate, analysis.evidence);
+  assert.deepEqual(assessEvidenceLandingPrice(item.price, "USD"), { value: null, issue: "rate" });
+  assert.equal(assess().sampleCount, 0);
+
+  item.price.fx = { rate: 1.1, toCurrency: "USD", date: "2026-12-03", source: "manual" };
+  assert.equal(assess().sampleCount, 1);
+  assert.equal(assess().priceHigh, 27.5);
+  assert.equal(assessEvidenceLandingPrice(item.price, "CAD").issue, "rate");
+  const savedFx = item.price.fx;
+  delete item.price.fx;
+  assert.equal(assess().sampleCount, 0);
+  assert.equal(assess().prices[0].id, item.id);
+
+  item.price.fx = savedFx;
+  item.price.shipping = "unknown";
+  assert.deepEqual(assessEvidenceLandingPrice(item.price, "USD"), { value: null, issue: "shipping" });
+  assert.equal(assess().sampleCount, 0);
+  assert.equal(assess().prices[0].price.amount, 20);
 });
 
 test("mixed currencies use budget share and use stable candidate order for exact ties", () => {
