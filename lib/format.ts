@@ -5,6 +5,7 @@ export const searchSourceLabel: Record<SearchSource, string> = {
   "zhihu-community": "知乎社区搜索",
   tavily: "Tavily 全网搜索",
   "public-snapshot": "公开原文存档",
+  storefront: "当地店铺实时商品接口",
 };
 
 export function isZhihuCommunity(item: { source?: string; url: string }): boolean {

@@ -1,7 +1,7 @@
 export type SampleId = "fan" | "backpack";
 export type DataMode = "demo" | "manual" | "live";
 export type SourceMode = DataMode;
-export type SearchSource = "zhihu-web" | "zhihu-community" | "tavily" | "public-snapshot";
+export type SearchSource = "zhihu-web" | "zhihu-community" | "tavily" | "public-snapshot" | "storefront";
 export type Verdict = "trial" | "adjust" | "research";
 
 export interface SellingPoint {

@@ -90,7 +90,7 @@ export default function Workbench() {
   const [previousPlan, setPreviousPlan] = useState<Plan | null>(null);
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState("");
-  const [error, setError] = useState("");
+  const [error, setError] = useState<{ phase: "propose" | "research"; message: string } | null>(null);
   const [uploadNotice, setUploadNotice] = useState("");
   const [storageNotice, setStorageNotice] = useState("");
   const [details, setDetails] = useState<Detail[]>([]);
@@ -138,14 +138,14 @@ export default function Workbench() {
     if (step === plan.step) return;
     focusNextStage.current = true;
     setPlan((current) => ({ ...current, step }));
-    setError("");
+    setError(null);
   };
   const begin = (phase: string) => {
     pending.current?.abort();
     const controller = new AbortController();
     pending.current = controller;
     setBusy(phase);
-    setError("");
+    setError(null);
     return controller;
   };
   const end = (controller: AbortController) => {
@@ -182,7 +182,7 @@ export default function Workbench() {
   };
 
   const changeProduct = (next: Product, update: "profile" | "numbers" | "answer" | "planned") => {
-    setError("");
+    setError(null);
     setPlan((current) => {
       if (update === "numbers") {
         const old = current.product;
@@ -222,9 +222,10 @@ export default function Workbench() {
   };
 
   const selectSample = (sample: Sample) => {
+    pending.current?.abort();
     uploadCount.current++;
     setUploadNotice("");
-    setError("");
+    setError(null);
     setPlan({ ...initialPlan, started: true, product: sample.product, image: sample.image });
   };
 
@@ -232,7 +233,7 @@ export default function Workbench() {
     pending.current?.abort();
     uploadCount.current++;
     setUploadNotice("");
-    setError("");
+    setError(null);
     setDetails([]);
     setPreviousPlan(plan);
     setPlan({ ...initialPlan, started: true, countries: plan.countries });
@@ -244,7 +245,7 @@ export default function Workbench() {
     pending.current?.abort();
     uploadCount.current++;
     setUploadNotice("");
-    setError("");
+    setError(null);
     setDetails([]);
     setPreviousPlan(plan);
     focusNextStage.current = true;
@@ -254,7 +255,7 @@ export default function Workbench() {
   const propose = async (countries: string[] = [], forceManual = false) => {
     const product = tidyProduct(plan.product);
     if (!product.name || !/^[A-Z]{3}$/.test(product.currency)) {
-      setError("请填写商品名称和三字母币种，例如 USD。");
+      setError({ phase: "propose", message: "请填写商品名称和三字母币种，例如 USD。" });
       return;
     }
     const controller = begin("propose");
@@ -269,7 +270,7 @@ export default function Workbench() {
         });
       }
     } catch (err) {
-      if (!controller.signal.aborted) setError((err as Error).message);
+      if (!controller.signal.aborted) setError({ phase: "propose", message: (err as Error).message });
     } finally {
       end(controller);
     }
@@ -287,7 +288,7 @@ export default function Workbench() {
         setPlan((current) => ({ ...current, step: 1, product, analysis, country: "", creatives: {}, actualAdCosts: {} }));
       }
     } catch (err) {
-      if (!controller.signal.aborted) setError((err as Error).message);
+      if (!controller.signal.aborted) setError({ phase: "research", message: (err as Error).message });
     } finally {
       end(controller);
     }
