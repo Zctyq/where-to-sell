@@ -390,6 +390,9 @@ h2[tabindex="-1"]:focus { outline: none; }
   .money-line { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .country-fields { grid-template-columns: 1fr; }
 }
+@media (max-width: 350px) {
+  .site-header .brand-icon { display: none; }
+}
 @media (prefers-reduced-motion: reduce) {
   .step-content { animation: none; }
   .button { transition: none; }
