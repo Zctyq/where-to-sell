@@ -1,4 +1,5 @@
 import type { AnalyzeRequest, CreativeRequest } from "../types";
+import { AdBenefitError, isConfirmedAdBenefit, normalizeAdClaim } from "../ad-benefits";
 import { ProviderError, publicUrl } from "./providers";
 import { choice, type Contract, flag, InvalidShape, list, maybe, money, object, optional, record, text } from "./schema";
 
@@ -82,7 +83,7 @@ const analyze = object({
 
 const creative = object({
   product, market, mode: dataMode, evidence: list(evidence, 80), selectedBenefitIds: list(text(100), 28),
-  language: text(50), channel: text(120),
+  headlineBenefitIds: optional(list(text(100), 2, 2)), language: text(50), channel: text(120),
 });
 
 function distinct(values: string[]) {
@@ -103,7 +104,18 @@ export async function creativeInput(request: Request): Promise<CreativeRequest> 
   const benefits = input.product.benefits.filter(({ id }) => ids.has(id));
   if (benefits.length !== ids.size || !distinct(benefits.map(({ id }) => id))
     || !distinct(evidence.map(({ id }) => id))) throw new InvalidShape();
-  return { ...input, product: { ...input.product, benefits }, evidence };
+  let headlineBenefitIds: CreativeRequest["headlineBenefitIds"];
+  if (input.headlineBenefitIds) {
+    const [aId, bId] = input.headlineBenefitIds;
+    const a = benefits.find(({ id }) => id === aId);
+    const b = benefits.find(({ id }) => id === bId);
+    if (!a || !b || !isConfirmedAdBenefit(input.product, a) || !isConfirmedAdBenefit(input.product, b)
+      || normalizeAdClaim(a.text) === normalizeAdClaim(b.text)) {
+      throw new AdBenefitError("请为 A、B 标题分别选择不同的已确认卖点。");
+    }
+    headlineBenefitIds = [aId, bId];
+  }
+  return { ...input, headlineBenefitIds, product: { ...input.product, benefits }, evidence };
 }
 
 export async function jsonBody(request: Request): Promise<unknown> {
@@ -119,6 +131,9 @@ export async function jsonBody(request: Request): Promise<unknown> {
 }
 
 export function errorResponse(error: unknown): Response {
+  if (error instanceof AdBenefitError) {
+    return Response.json({ error: error.message, retryable: false }, { status: 400 });
+  }
   if (error instanceof InvalidShape) {
     return Response.json({ error: "提交的字段不完整或格式有误。请检查当前表单。", retryable: false }, { status: 400 });
   }
