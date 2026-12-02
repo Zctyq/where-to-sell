@@ -37,25 +37,28 @@ export function QuoteExchangeFields({ fromCurrency, toCurrency, existing, requir
   </>;
 }
 
-export function QuoteExchangeEntry({ fromCurrency, toCurrency, quotes, onSave }: {
-  fromCurrency: string; toCurrency: string; quotes: Array<Evidence & { price: EvidencePrice }>; onSave: (quotes: Evidence[]) => void;
+export function QuoteExchangeEntry({ fromCurrency, toCurrency, quotes, saving, onSave }: {
+  fromCurrency: string; toCurrency: string; quotes: Array<Evidence & { price: EvidencePrice }>;
+  saving: boolean; onSave: (quotes: Evidence[]) => Promise<boolean>;
 }) {
   const [error, setError] = useState(false);
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (saving) return;
     const fx = readQuoteExchange(new FormData(event.currentTarget), toCurrency);
     if (!fx || fx === "invalid") return setError(true);
-    onSave(quotes.map((quote) => ({ ...quote, price: { ...quote.price, fx } })));
+    setError(false);
+    void onSave(quotes.map((quote) => ({ ...quote, price: { ...quote.price, fx } })));
   };
   return <div className="quote-exchange-entry">
     <p>{quotes.length} 条报价已确认含运价，缺少 {fromCurrency} → {toCurrency} 的带日期汇率，暂未计入比较。</p>
     <details>
       <summary>补填 {fromCurrency} → {toCurrency} 汇率</summary>
-      <form className="manual-form quote-exchange-form" onSubmit={submit}>
+      <form onSubmit={submit} aria-busy={saving}><fieldset className="manual-form quote-exchange-form evidence-form-fields" disabled={saving}>
         <QuoteExchangeFields fromCurrency={fromCurrency} toCurrency={toCurrency} required />
         {error && <p className="field-note" role="alert">请填写大于 0 的汇率和汇率日期。</p>}
-        <button className="button button-primary" type="submit">保存汇率并重算</button>
-      </form>
+        <button className="button button-primary" type="submit">{saving ? "正在保存…" : "保存汇率并重算"}</button>
+      </fieldset></form>
     </details>
   </div>;
 }
