@@ -130,6 +130,10 @@
   display: none;
 }
 
+.market-result-panel .recommendation {
+  margin-block: 0;
+}
+
 .market-result-panel .market-card-header {
   align-items: center;
   gap: 8px;
@@ -302,7 +306,6 @@
   .market-comparison .recommendation {
     gap: 8px;
     padding: 11px;
-    margin-bottom: 14px;
   }
 
   .market-comparison .recommendation-icon {

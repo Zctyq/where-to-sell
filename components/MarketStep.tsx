@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { amount, externalUrl, isZhihuCommunity, modeLabel, numberValue, searchSourceLabel, today } from "@/lib/format";
 import { compareMarkets } from "@/lib/market";
 import { calculateProfitGap } from "@/lib/money";
@@ -238,11 +238,12 @@ type MarketResultProps = Pick<Props, "onCosts" | "onAddEvidence" | "onEvidence" 
   assessment: ReturnType<typeof compareMarkets>["assessments"][number];
   evidence: Evidence[];
   selected: boolean;
+  recommendation: ReactNode;
   actual: number | null;
   onActual: (actual: number | null) => void;
 };
 
-function MarketResult({ assessment, evidence, selected, actual, onActual, onCosts, onAddEvidence, onEvidence, onFinding, onChoose }: MarketResultProps) {
+function MarketResult({ assessment, evidence, selected, recommendation, actual, onActual, onCosts, onAddEvidence, onEvidence, onFinding, onChoose }: MarketResultProps) {
   const [evidenceForm, setEvidenceForm] = useState<{ imported?: ZhihuResult } | null>(null);
   const [showSearch, setShowSearch] = useState(false);
   const [importNumber, setImportNumber] = useState(0);
@@ -300,6 +301,7 @@ function MarketResult({ assessment, evidence, selected, actual, onActual, onCost
         </details>}
       </section>
     </div>
+    {selected && recommendation}
     <div className="market-next">
       <AdBudget market={market} allowance={allowance} actual={actual} onActual={onActual} />
       <button className="button button-primary" type="button" onClick={() => onChoose(candidate.country)}>为{candidate.name}制作广告</button>
@@ -387,13 +389,13 @@ export default function MarketStep({ analysis, productName, onNewProduct, initia
 
   const [selectedCountry, setSelectedCountry] = useState(() => initialCountry || preferred?.candidate.country || markets[0]?.candidate.country);
   const activeMarket = markets.find(({ candidate }) => candidate.country === selectedCountry) ?? preferred ?? markets[0];
+  const recommendation = <Recommendation comparison={comparison} quoteUpdate={quoteUpdate} />;
   return <>
     <section className="work-panel market-comparison">
       <div className="panel-heading">
         <div><h2 tabIndex={-1}>比较试卖市场</h2><p>{productName} · 切换市场，对照当地报价和需求依据。</p></div>
         <span className={`badge mode-${analysis.mode}`}>{analysisModeLabel}</span>
       </div>
-      <Recommendation comparison={comparison} quoteUpdate={quoteUpdate} />
       {activeMarket ? <>
         <fieldset className="market-picker">
           <legend className="visually-hidden">选择要比较的市场</legend>
@@ -401,7 +403,10 @@ export default function MarketStep({ analysis, productName, onNewProduct, initia
             {markets.map(({ candidate }) => <label className="market-option" key={candidate.country}>
               <input className="visually-hidden" type="radio" name="comparison-market" value={candidate.country}
                 checked={activeMarket.candidate.country === candidate.country}
-                onChange={() => setSelectedCountry(candidate.country)} />
+                onChange={() => {
+                  setSelectedCountry(candidate.country);
+                  setQuoteUpdate("");
+                }} />
               <span className="market-option-body">
                 <span className="market-option-copy">
                   <strong>{candidate.name}</strong>
@@ -414,11 +419,11 @@ export default function MarketStep({ analysis, productName, onNewProduct, initia
         </fieldset>
         <p className="visually-hidden" role="status">正在查看{activeMarket.candidate.name}的报价与需求依据。</p>
         {comparison.assessments.map((assessment) => <MarketResult key={assessment.market.candidate.country} assessment={assessment} evidence={evidence}
-          selected={activeMarket === assessment.market} actual={actualAdCosts[assessment.market.candidate.country] ?? null}
+          selected={activeMarket === assessment.market} recommendation={recommendation} actual={actualAdCosts[assessment.market.candidate.country] ?? null}
           onActual={(value) => onActualAdCost(assessment.market.candidate.country, value)}
           onCosts={updateCosts} onAddEvidence={addEvidence}
           onEvidence={onEvidence} onFinding={onFinding} onChoose={onChoose} />)}
-      </> : <p className="notice notice-info">还没有可比较的市场。请返回商品资料，重新选择候选市场。</p>}
+      </> : <>{recommendation}<p className="notice notice-info">还没有可比较的市场。请返回商品资料，重新选择候选市场。</p></>}
     </section>
     <div className="form-actions">
       <button className="button button-secondary" type="button" onClick={onBack}>返回商品资料</button>
