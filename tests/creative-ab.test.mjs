@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { loadModule } from "./bundle.mjs";
 
-const { defaultHeadlineBenefitIds } = await loadModule("lib/ad-benefits.ts");
+const { defaultHeadlineBenefitIds, mentionsPlannedBenefit } = await loadModule("lib/ad-benefits.ts");
 const { demoAnalyze, getSample } = await loadModule("lib/demo.ts");
 const { handleCreative } = await loadModule("lib/live/handlers.ts");
 
@@ -32,7 +32,13 @@ test("fan tests speed against airflow angle in separate English titles", async (
   ]);
   assert.equal(result.body, "Features · USB-C charging");
   assert.equal(result.plan.audience, input.market.audience);
-  assert.deepEqual(result.claims.slice(1).map(({ text }) => text), result.variants.map(({ headline }) => headline));
+  for (const { benefitId, headline } of result.variants) {
+    assert.equal(result.claims.find((claim) => claim.benefitId === benefitId)?.text, headline);
+  }
+  input.product.benefits.find(({ id }) => id === "fan-angle").text = "可调俯仰角度";
+  const savedProduct = await generate(input);
+  assert.equal(savedProduct.status, 200);
+  assert.equal((await savedProduct.json()).variants[1].headline, "Adjustable airflow angle");
 });
 
 test("Japanese backpack copy omits planned waterproofing and rejects it even if selected", async () => {
@@ -50,6 +56,13 @@ test("Japanese backpack copy omits planned waterproofing and rejects it even if 
   assert.equal((await generate(input)).status, 400);
   input.headlineBenefitIds = ["bag-capacity", "bag-capacity"];
   assert.equal((await generate(input)).status, 400);
+});
+
+test("planned waterproofing filters equivalent local-language claims", () => {
+  for (const claim of ["防雨", "Water-resistant", "wasserdicht", "撥水加工", "su geçirmez", "водоотталкивающий"]) {
+    assert.equal(mentionsPlannedBenefit(claim, ["防水"]), true, claim);
+  }
+  assert.equal(mentionsPlannedBenefit("Fronttasche mit Reißverschluss", ["防水"]), false);
 });
 
 test("explicit tests request a localized benefit rather than silently substituting a generic title", async () => {

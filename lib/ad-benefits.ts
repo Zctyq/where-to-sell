@@ -1,6 +1,11 @@
 import type { Product, SellingPoint } from "./types";
 
-const waterproof = /防水|防滴|防泼水|防泼溅|防潑水|耐水|耐泼溅|拒水|撥水|はっ水|ウォータープルーフ|water(?:proof|resistan|repellen)|splash(?:proof|resistan)|rain(?:proof|resistan)|wasserdicht|wasserfest|wasserabweis|regenfest|étanche|déperlan|imperm[ée]a|apruebadeagua|resistentealagua|กันน้ำ|ทนน้ำ|kalisair|tahanair|chốngnước|방수|مقاومللماء/i;
+const waterproofTerms = [
+  "防水", "防雨", "防滴", "防泼水", "防泼溅", "防潑水", "耐水", "耐泼溅", "拒水", "撥水", "はっ水", "ウォータープルーフ",
+  "a prueba de agua", "resistente al agua", "กันน้ำ", "ทนน้ำ", "kalis air", "tahan air", "chống nước", "방수", "مقاوم للماء",
+  "su geçirmez", "suya dayanıklı", "waterdicht", "waterafstotend", "водонепроницаем", "водоотталкивающ",
+].map(normalizeAdClaim);
+const waterproofStems = /water(?:proof|resistan|repellen)|splash(?:proof|resistan)|rain(?:proof|resistan)|wasserdicht|wasserfest|wasserabweis|regenfest|étanch|déperlan|imperm[ée]a/;
 
 export class AdBenefitError extends Error {}
 
@@ -8,11 +13,15 @@ export function normalizeAdClaim(value: string): string {
   return value.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}\p{M}]+/gu, "");
 }
 
+function mentionsWaterproofing(value: string): boolean {
+  return waterproofStems.test(value) || waterproofTerms.some((term) => value.includes(term));
+}
+
 export function mentionsPlannedBenefit(value: string, planned: string[]): boolean {
   const claim = normalizeAdClaim(value);
   return planned.some((feature) => {
     const term = normalizeAdClaim(feature);
-    return Boolean(term && (claim.includes(term) || (waterproof.test(term) && waterproof.test(claim))));
+    return Boolean(term && (claim.includes(term) || (mentionsWaterproofing(term) && mentionsWaterproofing(claim))));
   });
 }
 
