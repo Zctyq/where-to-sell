@@ -5,7 +5,7 @@ import ProductStep from "./ProductStep";
 import MarketStep from "./MarketStep";
 import CreativeStep, { createCreativeSettings, type CreativeSettings } from "./CreativeStep";
 import { samples } from "@/lib/demo";
-import { amount, externalUrl, modeLabel } from "@/lib/format";
+import { amount, externalUrl, isZhihuCommunity, modeLabel, searchSourceLabel } from "@/lib/format";
 import { loadPlan, savePlan } from "@/lib/local-plan";
 import { calculateAdAllowance } from "@/lib/money";
 import type { Analysis, AnalyzeRequest, Costs, Evidence, Finding, Product, Proposal, Sample } from "@/lib/types";
@@ -255,9 +255,11 @@ export default function Workbench() {
     if (!current.analysis) return current;
     const markets = current.analysis.markets.map((market) => {
       if (market.candidate.country !== evidence.country || evidence.kind === "price") return market;
+      if (evidence.kind === "demand" && isZhihuCommunity(evidence)) return market;
       const field = evidence.kind === "demand" ? "demand" : "obstacle";
       const finding = market[field];
-      if (finding.evidenceIds.length > 0) return market;
+      const existing = current.analysis!.evidence.filter((item) => finding.evidenceIds.includes(item.id) && item.country === evidence.country);
+      if (existing.length && (field === "obstacle" || existing.some((item) => item.kind === "demand" && !isZhihuCommunity(item)))) return market;
       return { ...market, [field]: {
         text: `用户填报 · ${evidence.quote}`,
         evidenceIds: [evidence.id],
@@ -347,6 +349,8 @@ export default function Workbench() {
         return <><h2 id="detail-title">{item.title}</h2><div className="evidence-row"><span className={`badge mode-${item.mode}`}>{modeLabel[item.mode]}</span><span className="badge">{item.id}</span></div>
           <blockquote className="detail-quote">{item.quote}</blockquote>
           <dl className="detail-data">
+            {item.source && <><dt>检索来源</dt><dd>{searchSourceLabel[item.source]}</dd></>}
+            {isZhihuCommunity(item) && <><dt>资料类型</dt><dd>知乎社区经验 · 适用范围以原文为准</dd></>}
             <dt>市场</dt><dd>{plan.analysis?.candidates.find((entry) => entry.country === item.country)?.name ?? item.country}</dd>
             <dt>可比商品</dt><dd>{item.product}</dd><dt>采集日期</dt><dd>{item.date}</dd>
             {item.price && <><dt>原始报价</dt><dd>{amount(item.price.amount, item.price.currency)}</dd><dt>运费口径</dt><dd>{item.price.shipping === "included" ? "已含运费" : item.price.shipping === "excluded" ? `未含运费${item.price.shippingAmount === undefined ? "，运费待查" : `，运费 ${amount(item.price.shippingAmount, item.price.currency)}`}` : "运费未知"}</dd>

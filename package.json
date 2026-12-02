@@ -6,6 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "build:sites": "node scripts/build-sites.mjs",
+    "test:zhihu": "node --test tests/zhihu-*.test.mjs",
     "start": "next start",
     "typecheck": "tsc --noEmit"
   },

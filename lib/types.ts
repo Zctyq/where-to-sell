@@ -1,6 +1,7 @@
 export type SampleId = "fan" | "backpack";
 export type DataMode = "demo" | "manual" | "live";
 export type SourceMode = DataMode;
+export type SearchSource = "zhihu-web" | "zhihu-community" | "tavily";
 export type Verdict = "trial" | "adjust" | "research";
 
 export interface SellingPoint {
@@ -55,6 +56,7 @@ export interface Evidence {
   url: string;
   date: string;
   mode: SourceMode;
+  source?: SearchSource;
   kind: "price" | "demand" | "barrier";
   price?: EvidencePrice;
 }

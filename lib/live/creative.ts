@@ -39,7 +39,7 @@ export async function liveCreative(config: ProviderConfig, input: CreativeReques
   ].join("\n"), {
     ...identity, language, channel, currency: market.costs.currency,
     market: { name: market.candidate.name, audience: market.audience, demand: market.demand },
-    evidence: evidence.map(({ id, kind, quote, mode, product }) => ({ id, kind, quote: quote.slice(0, 1000), mode, product })),
+    evidence: evidence.map(({ id, kind, quote, mode, source, product }) => ({ id, kind, quote: quote.slice(0, 1000), mode, source, product })),
   }, creativeContract);
 
   const [a, b] = draft.variants;

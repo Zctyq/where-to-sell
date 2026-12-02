@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { supportsDemoLanguage } from "../lib/demo-creative";
-import { amount, modeLabel, numberValue } from "../lib/format";
+import { amount, modeLabel, numberValue, searchSourceLabel } from "../lib/format";
 import { calculateActualCac } from "../lib/money";
 import type { CreativeRequest, CreativeResult, DataMode, Evidence, Market, Product } from "../lib/types";
 import { drawAds, loadAdImage, type AdCanvasCopy } from "./ad-canvas";
@@ -223,7 +223,7 @@ export default function CreativeStep({
       const sources = evidenceIds.map((id) => evidence.find((source) => source.id === id)).filter((source) => !!source);
       return [
         `- ${text}（商品资料：${benefit?.text ?? benefitId}）`,
-        ...sources.map((source) => `  - ${source.id} ${source.title}（${modeLabel[source.mode]}，${source.date}）${source.url ? ` ${source.url}` : ""}`),
+        ...sources.map((source) => `  - ${source.id} ${source.title}（${[modeLabel[source.mode], source.source && searchSourceLabel[source.source], source.date].filter(Boolean).join("，")}）${source.url ? ` ${source.url}` : ""}`),
         ...(!sources.length ? ["  - 市场依据待补充"] : []),
       ];
     });

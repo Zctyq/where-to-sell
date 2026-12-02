@@ -12,33 +12,29 @@ export interface ProviderConfig {
   modelKey: string;
   model: string;
   modelBase: string;
-  searchKey: string;
+  searchKey?: string;
   searchBase: string;
+  zhihuKey?: string;
 }
 
 export function providerConfig(env: Record<string, string | undefined> = process.env): ProviderConfig | null {
   const modelKey = env.OPENAI_API_KEY?.trim();
   const searchKey = env.TAVILY_API_KEY?.trim();
-  if (!modelKey || !searchKey) return null;
+  const zhihuKey = env.ZHIHU_ACCESS_SECRET?.trim();
+  if (!modelKey || (!searchKey && !zhihuKey)) return null;
   return {
     modelKey,
     model: env.OPENAI_MODEL?.trim() || "gpt-4.1-mini",
     modelBase: env.OPENAI_BASE_URL?.trim() || "https://api.openai.com/v1",
     searchKey,
     searchBase: env.TAVILY_BASE_URL?.trim() || "https://api.tavily.com",
+    zhihuKey,
   };
 }
 
-async function post(service: Service, endpoint: string, key: string, body: object, timeout: number): Promise<unknown> {
+async function providerRequest(service: Service, send: () => Promise<Response>): Promise<unknown> {
   try {
-    const response = await fetch(endpoint, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(timeout),
-      redirect: "error",
-      cache: "no-store",
-    });
+    const response = await send();
     if (response.status === 401 || response.status === 403) throw new ProviderError(service, "鉴权失败，请检查服务端配置");
     if (response.status === 429 || response.status === 432) throw new ProviderError(service, "已达到速率或配额限制");
     if (!response.ok) throw new ProviderError(service, `返回 HTTP ${response.status}`);
@@ -48,6 +44,17 @@ async function post(service: Service, endpoint: string, key: string, body: objec
     const timeout = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
     throw new ProviderError(service, timeout ? "请求超时" : "连接失败或返回了无法读取的响应");
   }
+}
+
+function post(service: Service, endpoint: string, key: string, body: object, timeout: number): Promise<unknown> {
+  return providerRequest(service, () => fetch(endpoint, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(timeout),
+    redirect: "error",
+    cache: "no-store",
+  }));
 }
 
 export async function modelJson<T>(
@@ -89,6 +96,7 @@ export interface SearchHit {
   url: string;
   title: string;
   content: string;
+  source?: "zhihu-web" | "zhihu-community" | "tavily";
 }
 
 export function publicUrl(value: string): boolean {
@@ -100,12 +108,69 @@ export function publicUrl(value: string): boolean {
   }
 }
 
+const searchResultLimit = 7;
+
+function searchHit(url: unknown, title: unknown, content: unknown, source: NonNullable<SearchHit["source"]>): SearchHit[] {
+  if (typeof url !== "string" || url.length > 2000 || !publicUrl(url) || typeof title !== "string"
+    || typeof content !== "string" || !title.trim() || !content.trim()) return [];
+  return [{ url, title: title.trim().slice(0, 240), content: content.trim().slice(0, 1800), source }];
+}
+
+const zhihuHighlight = /<\/?em\b[^>]*>/gi;
+
+async function searchZhihu(key: string, query: string, source: "zhihu-web" | "zhihu-community"): Promise<SearchHit[]> {
+  const endpoint = source === "zhihu-web" ? "global_search" : "zhihu_search";
+  const url = new URL(`https://developer.zhihu.com/api/v1/content/${endpoint}`);
+  url.searchParams.set("Query", query);
+  url.searchParams.set("Count", String(searchResultLimit));
+  const result = await providerRequest("检索", () => fetch(url, {
+    method: "GET",
+    headers: {
+      Authorization: `Bearer ${key}`,
+      "X-Request-Timestamp": String(Math.floor(Date.now() / 1000)),
+      "Content-Type": "application/json",
+    },
+    signal: AbortSignal.timeout(14000),
+    redirect: "error",
+    cache: "no-store",
+  }));
+  try {
+    const { Code, Data } = record(result);
+    if (Code === 20001) throw new ProviderError("检索", "的知乎鉴权失败，请检查服务端配置");
+    if (Code === 30001) throw new ProviderError("检索", "已达到知乎速率或配额限制");
+    if (Code === 10001) throw new ProviderError("检索", "收到知乎参数错误");
+    if (typeof Code !== "number") throw new Error();
+    if (Code !== 0) throw new ProviderError("检索", `的知乎接口返回业务错误 ${Code}`);
+    const { Items } = record(Data);
+    if (!Array.isArray(Items)) throw new Error();
+    return Items.slice(0, searchResultLimit).map(record).flatMap(({ Url, Title, ContentText }) => searchHit(
+      Url,
+      typeof Title === "string" ? Title.replace(zhihuHighlight, "") : Title,
+      typeof ContentText === "string" ? ContentText.replace(zhihuHighlight, "") : ContentText,
+      source,
+    ));
+  } catch (error) {
+    if (error instanceof ProviderError) throw error;
+    throw new ProviderError("检索", "的知乎响应字段未通过校验");
+  }
+}
+
+export function searchZhihuCommunity(key: string, query: string): Promise<SearchHit[]> {
+  return searchZhihu(key, query, "zhihu-community");
+}
+
+export function searchZhihuWeb(key: string, query: string): Promise<SearchHit[]> {
+  return searchZhihu(key, query, "zhihu-web");
+}
+
 export async function searchLocal(config: ProviderConfig, query: string): Promise<SearchHit[]> {
+  if (config.zhihuKey) return searchZhihuWeb(config.zhihuKey, query);
+  if (!config.searchKey) throw new ProviderError("检索", "缺少服务端密钥");
   const result = await post("检索", `${config.searchBase.replace(/\/+$/, "")}/search`, config.searchKey, {
     query,
     search_depth: "basic",
     chunks_per_source: 2,
-    max_results: 7,
+    max_results: searchResultLimit,
     include_answer: false,
     include_raw_content: false,
     auto_parameters: false,
@@ -113,11 +178,8 @@ export async function searchLocal(config: ProviderConfig, query: string): Promis
   try {
     const { results } = record(result);
     if (!Array.isArray(results)) throw new Error();
-    return results.slice(0, 7).map(record).flatMap(({ url, title, content }) => {
-      if (typeof url !== "string" || url.length > 2000 || !publicUrl(url) || typeof title !== "string"
-        || typeof content !== "string" || !title.trim() || !content.trim()) return [];
-      return [{ url, title: title.trim().slice(0, 240), content: content.trim().slice(0, 1800) }];
-    });
+    return results.slice(0, searchResultLimit).map(record)
+      .flatMap(({ url, title, content }) => searchHit(url, title, content, "tavily"));
   } catch {
     throw new ProviderError("检索", "返回的字段未通过校验");
   }

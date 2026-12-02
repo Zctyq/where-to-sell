@@ -68,6 +68,7 @@ const validUrl: Contract<string> = {
 const evidence = object({
   id: text(100), country: region, product: text(240), title: text(300), quote: text(3200, 0), url: validUrl,
   date: text(40, 0), mode: dataMode, kind: choice("price", "demand", "barrier"),
+  source: optional(choice("zhihu-web", "zhihu-community", "tavily")),
   price: optional(object({
     amount: money, currency: moneyCode, shipping: choice("included", "excluded", "unknown"),
     shippingAmount: optional(money), fx: optional(object({ rate: money, toCurrency: moneyCode, date: text(40) })),
@@ -105,7 +106,7 @@ export async function creativeInput(request: Request): Promise<CreativeRequest> 
   return { ...input, product: { ...input.product, benefits }, evidence };
 }
 
-async function jsonBody(request: Request): Promise<unknown> {
+export async function jsonBody(request: Request): Promise<unknown> {
   const limit = 384_000;
   if (Number(request.headers.get("Content-Length")) > limit) throw new InvalidShape();
   const body = await request.text();

@@ -1,4 +1,20 @@
-import type { DataMode } from "./types";
+import type { DataMode, SearchSource } from "./types";
+
+export const searchSourceLabel: Record<SearchSource, string> = {
+  "zhihu-web": "知乎全网搜索",
+  "zhihu-community": "知乎社区搜索",
+  tavily: "Tavily 全网搜索",
+};
+
+export function isZhihuCommunity(item: { source?: string; url: string }): boolean {
+  if (item.source === "zhihu-community") return true;
+  try {
+    const hostname = new URL(item.url).hostname.toLowerCase().replace(/\.$/, "");
+    return hostname === "zhihu.com" || hostname.endsWith(".zhihu.com");
+  } catch {
+    return false;
+  }
+}
 
 export const modeLabel: Record<DataMode, string> = {
   demo: "演示数据",
