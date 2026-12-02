@@ -3,9 +3,10 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { amount, externalUrl, isZhihuCommunity, modeLabel, numberValue, searchSourceLabel, today } from "@/lib/format";
 import { compareMarkets } from "@/lib/market";
-import { calculateProfitGap } from "@/lib/money";
+import { assessEvidenceLandingPrice, calculateProfitGap } from "@/lib/money";
 import type { Analysis, Costs, Evidence, EvidencePrice, Finding, Market } from "@/lib/types";
 import ZhihuSearch, { type ZhihuResult } from "./ZhihuSearch";
+import { QuoteExchangeEntry, QuoteExchangeFields, readQuoteExchange } from "./QuoteExchange";
 import "./zhihu-search.css";
 import "./market-interaction.css";
 
@@ -73,6 +74,7 @@ function AdBudget({ market, allowance, actual, onActual }: {
   const gap = calculateProfitGap(allowance, actual);
   return <section className="market-economics" aria-label={`${candidate.name}试投经济性`}>
     <h4>试投经济性</h4>
+    <p className="field-note">核算币种 {currency}，用于核算每单成本、目标利润和广告费。</p>
     <div className={`allowance-box ${allowance !== null && allowance <= 0 ? "allowance-negative" : ""}`}>
       <span>每单广告费上限</span>
       <output data-testid={`allowance-${candidate.country}`}>{allowance === null ? "待补成本" : amount(Math.max(0, allowance), currency)}</output>
@@ -128,8 +130,9 @@ export function evidenceModeLabel(item: Evidence) {
   return item.source === "public-snapshot" ? searchSourceLabel[item.source] : modeLabel[item.mode];
 }
 
-function EvidenceList({ items, marketName, onEvidence }: {
+function EvidenceList({ items, marketName, onEvidence, renderQuote }: {
   items: Evidence[]; marketName: string; onEvidence: (id: string) => void;
+  renderQuote?: (item: Evidence & { price: EvidencePrice }) => ReactNode;
 }) {
   if (items.length === 0) return null;
   return <ul className="market-sources">{items.map((item) => {
@@ -146,16 +149,19 @@ function EvidenceList({ items, marketName, onEvidence }: {
         <span>{marketName} · <time dateTime={item.date}>{item.date}</time></span>
         <button className="text-button" type="button" aria-label={`查看摘录 ${item.title}`} onClick={() => onEvidence(item.id)}>查看摘录</button>
       </div>
+      {item.price && renderQuote?.({ ...item, price: item.price })}
     </li>;
   })}</ul>;
 }
 
-function ManualEvidenceForm({ country, marketName, currency, imported, onAdd, onClose }: {
-  country: string; marketName: string; currency: string; imported?: ZhihuResult; onAdd: (item: Evidence) => void; onClose: () => void;
+function ManualEvidenceForm({ country, marketName, currency, imported, existing, onSave, onClose }: {
+  country: string; marketName: string; currency: string; imported?: ZhihuResult; existing?: Evidence & { price: EvidencePrice };
+  onSave: (item: Evidence) => void; onClose: () => void;
 }) {
-  const [kind, setKind] = useState<Evidence["kind"]>("demand");
-  const [shipping, setShipping] = useState<EvidencePrice["shipping"]>("unknown");
-  const [priceCurrency, setPriceCurrency] = useState(currency);
+  const previousPrice = existing?.price;
+  const [kind, setKind] = useState<Evidence["kind"]>(existing ? "price" : "demand");
+  const [shipping, setShipping] = useState<EvidencePrice["shipping"]>(previousPrice?.shipping ?? "unknown");
+  const [priceCurrency, setPriceCurrency] = useState(previousPrice?.currency ?? currency);
   const [error, setError] = useState("");
   const productField = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -165,57 +171,66 @@ function ManualEvidenceForm({ country, marketName, currency, imported, onAdd, on
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const read = (key: string) => String(form.get(key) ?? "").trim();
-    const url = externalUrl(read("url"));
-    const quote = read("quote");
-    if (!url || !read("product") || !read("title") || !quote) return setError("请填写品类、来源、原文摘录和有效的网页链接。");
+    const url = existing?.url ?? externalUrl(read("url"));
+    const quote = existing?.quote ?? read("quote");
+    if (!existing && (!url || !read("product") || !read("title") || !quote)) return setError("请填写品类、来源、原文摘录和有效的网页链接。");
     if (imported && !form.has("reviewedMarket")) return setError(`请确认来源适用于${marketName}。`);
-    if (kind === "price" && numberValue(read("price")) === null) return setError("请填写商品价格。");
-    const rate = numberValue(read("rate"));
-    if (rate !== null && (!read("fxDate") || rate <= 0)) return setError("请补齐大于 0 的汇率和换算日期。");
+    const quotedAmount = numberValue(read("price"));
+    if (kind === "price" && quotedAmount === null) return setError("请填写商品价格。");
+    const fx = kind === "price" && priceCurrency !== currency ? readQuoteExchange(form, currency) : undefined;
+    if (fx === "invalid") return setError("请填写大于 0 的汇率和汇率日期，或把两项留空。");
     const shippingAmount = numberValue(read("shippingAmount"));
     const shippingNote = read("shippingNote");
     const source = imported?.url === url && imported.content.includes(quote) ? imported.source : undefined;
     if (kind === "price" && isZhihuCommunity({ url, source })) return setError("请从当地零售商或品牌的原网页录入报价。");
-    onAdd({
+    const previousFx = previousPrice?.currency === priceCurrency ? previousPrice.fx : undefined;
+    let savedFx = fx;
+    if (previousFx && (fx
+      ? previousFx.toCurrency === fx.toCurrency && previousFx.rate === fx.rate && previousFx.date === fx.date
+      : previousFx.toCurrency !== currency)) {
+      savedFx = previousFx;
+    }
+    const price: EvidencePrice | undefined = kind === "price" && quotedAmount !== null ? {
+      amount: quotedAmount, currency: priceCurrency, shipping,
+      ...(shipping === "excluded" && shippingAmount !== null ? { shippingAmount } : {}),
+      ...(shippingNote ? { shippingNote } : {}),
+      ...(previousPrice?.shippingUrl ? { shippingUrl: previousPrice.shippingUrl } : {}),
+      ...(savedFx ? { fx: savedFx } : {}),
+    } : undefined;
+    onSave(existing ? { ...existing, price } : {
       id: `U-${crypto.randomUUID().slice(0, 7)}`, country, product: read("product"), title: read("title"),
       quote, url, date: read("date"), mode: "manual", kind,
-      ...(source ? { source } : {}),
-      price: kind === "price" ? {
-        amount: Number(read("price")), currency: priceCurrency, shipping,
-        ...(shippingAmount !== null ? { shippingAmount } : {}),
-        ...(shippingNote ? { shippingNote } : {}),
-        ...(rate !== null ? { fx: { rate, toCurrency: currency, date: read("fxDate") } } : {}),
-      } : undefined,
+      ...(source ? { source } : {}), price,
     });
     onClose();
   };
   return <form className="manual-form" onSubmit={submit}>
-    <h4>添加市场证据</h4>
+    <h4>{existing ? "修改已保存的报价" : "添加市场证据"}</h4>
     {imported && <p className="field-note">请核对原网页和适用市场。保存后的证据标记为用户填报。</p>}
-    <div className="field-line">
-      <label>证据类别<select value={kind} onChange={(event) => setKind(event.target.value as Evidence["kind"])}><option value="demand">需求</option><option value="price">价格</option><option value="barrier">进入障碍</option></select></label>
-      <label>可比商品或品类<input name="product" required maxLength={100} ref={productField} /></label>
-    </div>
-    <label>来源名称<input name="title" required maxLength={170} defaultValue={imported?.title.slice(0, 170)} /></label>
-    <label>原文摘录<textarea name="quote" required maxLength={900} rows={3} defaultValue={imported?.content.slice(0, 900)} /></label>
-    <label>来源 URL<input name="url" required type="url" maxLength={2000} placeholder="https://…" defaultValue={imported?.url} /></label>
-    <label>采集日期<input name="date" required type="date" defaultValue={imported?.date ?? today()} /></label>
+    {!existing && <>
+      <div className="field-line">
+        <label>证据类别<select value={kind} onChange={(event) => setKind(event.target.value as Evidence["kind"])}><option value="demand">需求</option><option value="price">价格</option><option value="barrier">进入障碍</option></select></label>
+        <label>可比商品或品类<input name="product" required maxLength={100} ref={productField} /></label>
+      </div>
+      <label>来源名称<input name="title" required maxLength={170} defaultValue={imported?.title.slice(0, 170)} /></label>
+      <label>原文摘录<textarea name="quote" required maxLength={900} rows={3} defaultValue={imported?.content.slice(0, 900)} /></label>
+      <label>来源 URL<input name="url" required type="url" maxLength={2000} placeholder="https://…" defaultValue={imported?.url} /></label>
+      <label>采集日期<input name="date" required type="date" defaultValue={imported?.date ?? today()} /></label>
+    </>}
     {kind === "price" && <>
       <div className="field-line">
-        <label>商品报价<input name="price" type="number" min="0" step="any" required /></label>
+        <label>商品报价<input name="price" type="number" inputMode="decimal" min="0" step="any" required defaultValue={previousPrice?.amount} /></label>
         <label>报价币种<input list="currency-codes" value={priceCurrency} pattern="[A-Z]{3}" maxLength={3} required onChange={(event) => setPriceCurrency(event.target.value.toUpperCase())} /></label>
       </div>
       <label>运费口径<select value={shipping} onChange={(event) => setShipping(event.target.value as EvidencePrice["shipping"])}><option value="included">已含运费</option><option value="excluded">未含运费</option><option value="unknown">运费未知</option></select></label>
-      <label>配送范围或包邮门槛<input name="shippingNote" maxLength={300} placeholder="可填写原页面上的配送条件" /></label>
-      {shipping === "excluded" && <label>单件运费（已确认可填 0）<input name="shippingAmount" type="number" min="0" step="any" /></label>}
-      {priceCurrency !== currency && <div className="field-line">
-        <label>1 {priceCurrency} 兑换 {currency}<input name="rate" type="number" min="0" step="any" /></label>
-        <label>换算日期<input name="fxDate" type="date" /></label>
-      </div>}
+      <label>配送范围或包邮门槛<input name="shippingNote" maxLength={300} placeholder="可填写原页面上的配送条件" defaultValue={previousPrice?.shippingNote} /></label>
+      {shipping === "excluded" && <label>单件运费（已确认可填 0）<input name="shippingAmount" type="number" inputMode="decimal" min="0" step="any" defaultValue={previousPrice?.shippingAmount} /></label>}
+      {priceCurrency !== currency && <QuoteExchangeFields key={priceCurrency} fromCurrency={priceCurrency} toCurrency={currency}
+        existing={previousPrice?.currency === priceCurrency && previousPrice.fx?.toCurrency === currency ? previousPrice.fx : undefined} />}
     </>}
     {imported && <label className="zhihu-review"><input type="checkbox" name="reviewedMarket" required />我已核验此来源适用于{marketName}</label>}
     {error && <p className="notice notice-error" role="alert">{error}</p>}
-    <div className="form-actions"><button className="button button-primary">保存证据</button><button className="button button-secondary" type="button" onClick={onClose}>取消</button></div>
+    <div className="form-actions"><button className="button button-primary">{existing ? "保存报价并重算" : "保存证据"}</button><button className="button button-secondary" type="button" onClick={onClose}>取消</button></div>
   </form>;
 }
 
@@ -228,13 +243,14 @@ interface Props {
   onActualAdCost: (country: string, actual: number | null) => void;
   onCosts: (country: string, patch: Partial<Costs>, checkoutPrice?: number | null) => void;
   onAddEvidence: (evidence: Evidence) => void;
+  onUpdateQuotes: (country: string, quotes: Evidence[]) => void;
   onEvidence: (id: string) => void;
   onFinding: (title: string, finding: Finding) => void;
   onChoose: (country: string) => void;
   onBack: () => void;
 }
 
-type MarketResultProps = Pick<Props, "onCosts" | "onAddEvidence" | "onEvidence" | "onFinding" | "onChoose"> & {
+type MarketResultProps = Pick<Props, "onCosts" | "onAddEvidence" | "onUpdateQuotes" | "onEvidence" | "onFinding" | "onChoose"> & {
   assessment: ReturnType<typeof compareMarkets>["assessments"][number];
   evidence: Evidence[];
   selected: boolean;
@@ -243,10 +259,12 @@ type MarketResultProps = Pick<Props, "onCosts" | "onAddEvidence" | "onEvidence" 
   onActual: (actual: number | null) => void;
 };
 
-function MarketResult({ assessment, evidence, selected, recommendation, actual, onActual, onCosts, onAddEvidence, onEvidence, onFinding, onChoose }: MarketResultProps) {
+function MarketResult({ assessment, evidence, selected, recommendation, actual, onActual, onCosts, onAddEvidence, onUpdateQuotes, onEvidence, onFinding, onChoose }: MarketResultProps) {
   const [evidenceForm, setEvidenceForm] = useState<{ imported?: ZhihuResult } | null>(null);
+  const [editingQuote, setEditingQuote] = useState<string | null>(null);
   const [showSearch, setShowSearch] = useState(false);
   const [importNumber, setImportNumber] = useState(0);
+  const priceHeading = useRef<HTMLHeadingElement>(null);
   const { market, prices, sampleCount, hasDemand, priceLow, priceHigh, allowance, verdict } = assessment;
   const { candidate, costs } = market;
   const localEvidence = evidence.filter((item) => item.country === candidate.country);
@@ -264,14 +282,31 @@ function MarketResult({ assessment, evidence, selected, recommendation, actual, 
   if (!hasDemand && ![...missing].some((item) => /需求|买家反馈/.test(item))) missing.add("当地买家反馈或品类需求来源");
   if (!prices.length && ![...missing].some((item) => /报价/.test(item))) missing.add("当地零售商或品牌明示币种的商品报价");
   if (sampleCount < 3) missing.add(`同口径含运价有 ${sampleCount} 个可比商品，建议补至 3 个`);
-  const unpricedShipping = prices.filter(({ price }) => price && (price.shipping === "unknown" || (price.shipping === "excluded" && price.shippingAmount === undefined)));
-  if (unpricedShipping.length && ![...missing].some((item) => item.startsWith("部分原始报价缺单件标准配送费"))) missing.add(`按当地邮编核对 ${unpricedShipping.length} 条报价的实际配送费用或包邮门槛`);
-  const currencies = new Set(prices.flatMap(({ price }) => price && price.currency !== costs.currency && price.fx?.toCurrency !== costs.currency ? [price.currency] : []));
-  if (currencies.size) missing.add(`补 ${[...currencies].join("、")} 换算为 ${costs.currency} 的带日期汇率`);
+  const missingRates = new Map<string, Array<Evidence & { price: EvidencePrice }>>();
+  let missingShipping = 0;
+  let invalidPrice = 0;
+  for (const item of prices) {
+    if (!item.price) continue;
+    const { issue } = assessEvidenceLandingPrice(item.price, costs.currency);
+    if (issue === "shipping") missingShipping++;
+    if (issue === "price") invalidPrice++;
+    if (issue === "rate") {
+      const from = item.price.currency.toUpperCase();
+      const quotes = missingRates.get(from) ?? [];
+      quotes.push({ ...item, price: item.price });
+      missingRates.set(from, quotes);
+    }
+  }
+  if (missingShipping && ![...missing].some((item) => item.startsWith("部分原始报价缺单件标准配送费"))) missing.add("按当地邮编核对配送费用或包邮门槛");
   if (costs.currency.length !== 3) missing.add("补齐核算币种");
   if (market.checkoutPrice === null) missing.add("填写预计买家含运到手价");
   const incompleteCosts = costsFields.filter(([field]) => costs[field] === null).map(([, label]) => label);
   if (incompleteCosts.length) missing.add(`待填写${incompleteCosts.join("、")}`);
+  const saveQuotes = (quotes: Evidence[]) => {
+    onUpdateQuotes(candidate.country, quotes);
+    setEditingQuote(null);
+    priceHeading.current?.focus();
+  };
 
   return <article className="market-result-panel" hidden={!selected} aria-label={candidate.name}>
     <header className="market-card-header">
@@ -283,14 +318,36 @@ function MarketResult({ assessment, evidence, selected, recommendation, actual, 
     </header>
     <div className="market-insights">
       <section className="market-insight" aria-labelledby={`market-prices-${candidate.country}`}>
-        <div className="market-field-head"><h4 id={`market-prices-${candidate.country}`}>{candidate.name}同类含运报价</h4>
+        <div className="market-field-head"><h4 id={`market-prices-${candidate.country}`} ref={priceHeading} tabIndex={-1}>{candidate.name}同类含运报价</h4>
           {sampleCount > 0 && sampleCount < 3 && <span className="badge hypothesis">价格样本较少</span>}</div>
-        <strong className="market-insight-price" data-empty={!sampleCount || undefined}>{summary}</strong>
-        <p className="field-note">可比商品 {sampleCount} 种 · 采集报价 {prices.length} 条</p>
+        <div className="market-quote-overview" role="status" aria-atomic="true">
+          <strong className="market-insight-price" data-empty={!sampleCount || undefined}>{summary}</strong>
+          <p className="field-note">可比商品 {sampleCount} 种 · 采集报价 {prices.length} 条</p>
+        </div>
+        {[...missingRates].map(([currency, quotes]) => <QuoteExchangeEntry key={`${currency}-${costs.currency}`}
+          fromCurrency={currency} toCurrency={costs.currency} quotes={quotes} onSave={saveQuotes} />)}
+        {missingShipping > 0 && <p className="quote-exclusion">{missingShipping} 条报价的运费待核对，暂未计入比较。</p>}
+        {invalidPrice > 0 && <p className="quote-exclusion">{invalidPrice} 条报价金额待核对，暂未计入比较。</p>}
+        {prices.length === 0 && <p className="field-note">补充一条当地商品的含运报价后可比较。</p>}
         {market.checkoutPrice !== null && priceLow !== null && priceHigh !== null && <p>预计到手价{market.checkoutPrice > priceHigh ? `高于样本上限 ${amount(market.checkoutPrice - priceHigh, costs.currency)}` : market.checkoutPrice < priceLow ? "低于样本下限" : "落在可比价格带内"}。</p>}
         {prices.length > 0 && <details className="market-insight-sources">
           <summary>查看 {prices.length} 条报价来源</summary>
-          <EvidenceList items={prices} marketName={candidate.name} onEvidence={onEvidence} />
+          <EvidenceList items={prices} marketName={candidate.name} onEvidence={onEvidence} renderQuote={(item) => {
+            const { price } = item;
+            const priced = assessEvidenceLandingPrice(price, costs.currency);
+            const editing = editingQuote === item.id;
+            const editable = item.mode === "manual" && item.source !== "public-snapshot";
+            return <>
+              {priced.value !== null && price.currency.toUpperCase() !== costs.currency.toUpperCase() && price.fx &&
+                <p className="field-note">含运价折合 <strong>{amount(priced.value, costs.currency)}</strong> · 汇率日期 <time dateTime={price.fx.date}>{price.fx.date}</time>{price.fx.source === "manual" && " · 汇率为用户填报"}</p>}
+              {editable && <button className="text-button quote-edit-button" type="button" aria-expanded={editing}
+                aria-controls={editing ? `quote-editor-${item.id}` : undefined} aria-label={`编辑报价 ${item.title}`}
+                onClick={() => setEditingQuote(editing ? null : item.id)}>编辑报价</button>}
+              {editing && <div id={`quote-editor-${item.id}`}><ManualEvidenceForm key={`${item.id}-${costs.currency}`} country={candidate.country}
+                marketName={candidate.name} currency={costs.currency} existing={item} onSave={(saved) => saveQuotes([saved])}
+                onClose={() => setEditingQuote(null)} /></div>}
+            </>;
+          }} />
         </details>}
       </section>
       <section className="market-insight" aria-label={`${candidate.name}当地需求依据`}>
@@ -345,13 +402,13 @@ function MarketResult({ assessment, evidence, selected, recommendation, actual, 
           setImportNumber((number) => number + 1);
         }} />}
         {evidenceForm && <ManualEvidenceForm key={importNumber} country={candidate.country} marketName={candidate.name}
-          imported={evidenceForm.imported} currency={costs.currency} onAdd={onAddEvidence} onClose={() => setEvidenceForm(null)} />}
+          imported={evidenceForm.imported} currency={costs.currency} onSave={onAddEvidence} onClose={() => setEvidenceForm(null)} />}
       </div>
     </div>
   </article>;
 }
 
-export default function MarketStep({ analysis, productName, onNewProduct, initialCountry, actualAdCosts, onActualAdCost, onCosts, onAddEvidence, onEvidence, onFinding, onChoose, onBack }: Props) {
+export default function MarketStep({ analysis, productName, onNewProduct, initialCountry, actualAdCosts, onActualAdCost, onCosts, onAddEvidence, onUpdateQuotes, onEvidence, onFinding, onChoose, onBack }: Props) {
   const { markets, evidence } = analysis;
   const comparison = compareMarkets(analysis);
   const analysisModeLabel = analysis.mode === "manual" && evidence.some(({ source }) => source === "public-snapshot")
@@ -361,6 +418,10 @@ export default function MarketStep({ analysis, productName, onNewProduct, initia
   const updateCosts: Props["onCosts"] = (country, patch, checkoutPrice) => {
     setQuoteUpdate("");
     onCosts(country, patch, checkoutPrice);
+  };
+  const updateQuotes: Props["onUpdateQuotes"] = (country, quotes) => {
+    setQuoteUpdate("");
+    onUpdateQuotes(country, quotes);
   };
 
   const addEvidence = (item: Evidence) => {
@@ -421,7 +482,7 @@ export default function MarketStep({ analysis, productName, onNewProduct, initia
         {comparison.assessments.map((assessment) => <MarketResult key={assessment.market.candidate.country} assessment={assessment} evidence={evidence}
           selected={activeMarket === assessment.market} recommendation={recommendation} actual={actualAdCosts[assessment.market.candidate.country] ?? null}
           onActual={(value) => onActualAdCost(assessment.market.candidate.country, value)}
-          onCosts={updateCosts} onAddEvidence={addEvidence}
+          onCosts={updateCosts} onAddEvidence={addEvidence} onUpdateQuotes={updateQuotes}
           onEvidence={onEvidence} onFinding={onFinding} onChoose={onChoose} />)}
       </> : <>{recommendation}<p className="notice notice-info">还没有可比较的市场。请返回商品资料，重新选择候选市场。</p></>}
     </section>

@@ -196,6 +196,47 @@
   font-size: .86rem;
 }
 
+.market-quote-overview {
+  display: grid;
+  gap: 2px;
+}
+
+.quote-exchange-entry, .quote-exclusion {
+  width: 100%;
+  margin-block: 3px;
+  padding: 8px 10px;
+  border-left: 3px solid #b08420;
+  border-radius: 6px;
+  color: #664712;
+  background: #fff8df;
+}
+
+.quote-exchange-entry summary {
+  display: list-item;
+  width: fit-content;
+  min-height: 44px;
+  align-content: center;
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--market-accent-text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.quote-exchange-form {
+  margin-top: 0;
+}
+
+.quote-exchange-form button, .quote-edit-button, .quote-remove-rate {
+  justify-self: start;
+}
+
+@media (max-width: 420px) {
+  .quote-exchange-fields {
+    grid-template-columns: 1fr;
+  }
+}
+
 .market-insight .market-field {
   width: 100%;
   padding: 0;
