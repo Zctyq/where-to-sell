@@ -391,7 +391,11 @@ h2[tabindex="-1"]:focus { outline: none; }
   .country-fields { grid-template-columns: 1fr; }
 }
 @media (max-width: 350px) {
-  .site-header .brand-icon { display: none; }
+  .site-header-inner { padding-inline: 8px; gap: 6px; }
+  .wordmark { gap: 6px; }
+  .brand-icon { width: 30px; height: 30px; }
+  .header-caption { padding-left: 4px; }
+  .header-exit { padding-inline: 4px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .step-content { animation: none; }
