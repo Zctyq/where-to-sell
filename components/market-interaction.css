@@ -130,6 +130,10 @@
   display: none;
 }
 
+.market-result-panel .recommendation {
+  margin-block: 0;
+}
+
 .market-result-panel .market-card-header {
   align-items: center;
   gap: 8px;
@@ -207,6 +211,21 @@
   overflow-wrap: anywhere;
 }
 
+.market-insight-sources {
+  align-self: stretch;
+  min-width: 0;
+  border-top: 1px solid var(--market-accent-line);
+}
+
+.market-insight-sources > summary {
+  min-height: 44px;
+  padding: 10px 0;
+  color: var(--market-accent-text);
+  cursor: pointer;
+  font-size: .88rem;
+  font-weight: 650;
+}
+
 .market-comparison .evidence-link {
   min-height: 32px;
   padding-inline: 9px;
@@ -280,6 +299,19 @@
 }
 
 @media (max-width: 660px) {
+  .market-comparison .panel-heading {
+    margin-bottom: 15px;
+  }
+
+  .market-comparison .recommendation {
+    gap: 8px;
+    padding: 11px;
+  }
+
+  .market-comparison .recommendation-icon {
+    display: none;
+  }
+
   .market-picker {
     margin-bottom: 15px;
   }

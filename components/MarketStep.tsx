@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { amount, externalUrl, isZhihuCommunity, modeLabel, numberValue, searchSourceLabel, today } from "@/lib/format";
 import { compareMarkets } from "@/lib/market";
 import { calculateProfitGap } from "@/lib/money";
@@ -50,12 +50,14 @@ function Recommendation({ comparison, quoteUpdate }: { comparison: ReturnType<ty
       {preferred ? <>
         <small>首选试卖市场</small><h3>{name}</h3>
         <p>{reason} 报价数量用于判断证据覆盖。</p>
-        <div className="recommendation-changes">
-          <h4>什么情况会改选</h4>
-          {costChange && <p>其他条件相同时，{name}每单履约费用再增加 {amount(costChange.additionalFulfillment, preferred.market.costs.currency)}，{costChange.replacement ? `首选改为${costChange.replacement.market.candidate.name}` : "暂缓推荐试卖"}。</p>}
-          {preferred.checkout !== null && <p>如果可比报价的最高含运价降到 {amount(preferred.checkout, preferred.market.costs.currency)} 以下，或当地需求依据失效，{evidenceReplacement ? `首选改为${evidenceReplacement.market.candidate.name}` : "暂缓推荐试卖"}。</p>}
-          <p>{preferred.market.reversal}</p>
-        </div>
+        <details className="recommendation-changes">
+          <summary>什么情况会改选</summary>
+          <div>
+            {costChange && <p>其他条件相同时，{name}每单履约费用再增加 {amount(costChange.additionalFulfillment, preferred.market.costs.currency)}，{costChange.replacement ? `首选改为${costChange.replacement.market.candidate.name}` : "暂缓推荐试卖"}。</p>}
+            {preferred.checkout !== null && <p>如果可比报价的最高含运价降到 {amount(preferred.checkout, preferred.market.costs.currency)} 以下，或当地需求依据失效，{evidenceReplacement ? `首选改为${evidenceReplacement.market.candidate.name}` : "暂缓推荐试卖"}。</p>}
+            <p>{preferred.market.reversal}</p>
+          </div>
+        </details>
       </> : <><h3>暂缓确认首选市场</h3><p>补齐下方缺项或调整成本及售价后，页面会重新判断。仍可选择市场制作素材。</p></>}
       <div aria-live="polite" aria-atomic="true">{quoteUpdate && <p className="quote-update">{quoteUpdate}</p>}</div>
     </div>
@@ -236,11 +238,12 @@ type MarketResultProps = Pick<Props, "onCosts" | "onAddEvidence" | "onEvidence" 
   assessment: ReturnType<typeof compareMarkets>["assessments"][number];
   evidence: Evidence[];
   selected: boolean;
+  recommendation: ReactNode;
   actual: number | null;
   onActual: (actual: number | null) => void;
 };
 
-function MarketResult({ assessment, evidence, selected, actual, onActual, onCosts, onAddEvidence, onEvidence, onFinding, onChoose }: MarketResultProps) {
+function MarketResult({ assessment, evidence, selected, recommendation, actual, onActual, onCosts, onAddEvidence, onEvidence, onFinding, onChoose }: MarketResultProps) {
   const [evidenceForm, setEvidenceForm] = useState<{ imported?: ZhihuResult } | null>(null);
   const [showSearch, setShowSearch] = useState(false);
   const [importNumber, setImportNumber] = useState(0);
@@ -280,18 +283,25 @@ function MarketResult({ assessment, evidence, selected, actual, onActual, onCost
     </header>
     <div className="market-insights">
       <section className="market-insight" aria-labelledby={`market-prices-${candidate.country}`}>
-        <div className="market-field-head"><h4 id={`market-prices-${candidate.country}`}>同类含运报价</h4>
+        <div className="market-field-head"><h4 id={`market-prices-${candidate.country}`}>{candidate.name}同类含运报价</h4>
           {sampleCount > 0 && sampleCount < 3 && <span className="badge hypothesis">价格样本较少</span>}</div>
         <strong className="market-insight-price" data-empty={!sampleCount || undefined}>{summary}</strong>
         <p className="field-note">可比商品 {sampleCount} 种 · 采集报价 {prices.length} 条</p>
         {market.checkoutPrice !== null && priceLow !== null && priceHigh !== null && <p>预计到手价{market.checkoutPrice > priceHigh ? `高于样本上限 ${amount(market.checkoutPrice - priceHigh, costs.currency)}` : market.checkoutPrice < priceLow ? "低于样本下限" : "落在可比价格带内"}。</p>}
-        <EvidenceList items={prices} marketName={candidate.name} onEvidence={onEvidence} />
+        {prices.length > 0 && <details className="market-insight-sources">
+          <summary>查看 {prices.length} 条报价来源</summary>
+          <EvidenceList items={prices} marketName={candidate.name} onEvidence={onEvidence} />
+        </details>}
       </section>
-      <section className="market-insight" aria-label="当地需求依据">
-        <FindingLine label="当地需求依据" finding={market.demand} onEvidence={onEvidence} onFinding={onFinding} />
-        <EvidenceList items={demandSources} marketName={candidate.name} onEvidence={onEvidence} />
+      <section className="market-insight" aria-label={`${candidate.name}当地需求依据`}>
+        <FindingLine label={`${candidate.name}当地需求依据`} finding={market.demand} onEvidence={onEvidence} onFinding={onFinding} />
+        {demandSources.length > 0 && <details className="market-insight-sources">
+          <summary>查看 {demandSources.length} 条需求来源</summary>
+          <EvidenceList items={demandSources} marketName={candidate.name} onEvidence={onEvidence} />
+        </details>}
       </section>
     </div>
+    {selected && recommendation}
     <div className="market-next">
       <AdBudget market={market} allowance={allowance} actual={actual} onActual={onActual} />
       <button className="button button-primary" type="button" onClick={() => onChoose(candidate.country)}>为{candidate.name}制作广告</button>
@@ -379,13 +389,13 @@ export default function MarketStep({ analysis, productName, onNewProduct, initia
 
   const [selectedCountry, setSelectedCountry] = useState(() => initialCountry || preferred?.candidate.country || markets[0]?.candidate.country);
   const activeMarket = markets.find(({ candidate }) => candidate.country === selectedCountry) ?? preferred ?? markets[0];
+  const recommendation = <Recommendation comparison={comparison} quoteUpdate={quoteUpdate} />;
   return <>
     <section className="work-panel market-comparison">
       <div className="panel-heading">
         <div><h2 tabIndex={-1}>比较试卖市场</h2><p>{productName} · 切换市场，对照当地报价和需求依据。</p></div>
         <span className={`badge mode-${analysis.mode}`}>{analysisModeLabel}</span>
       </div>
-      <Recommendation comparison={comparison} quoteUpdate={quoteUpdate} />
       {activeMarket ? <>
         <fieldset className="market-picker">
           <legend className="visually-hidden">选择要比较的市场</legend>
@@ -393,7 +403,10 @@ export default function MarketStep({ analysis, productName, onNewProduct, initia
             {markets.map(({ candidate }) => <label className="market-option" key={candidate.country}>
               <input className="visually-hidden" type="radio" name="comparison-market" value={candidate.country}
                 checked={activeMarket.candidate.country === candidate.country}
-                onChange={() => setSelectedCountry(candidate.country)} />
+                onChange={() => {
+                  setSelectedCountry(candidate.country);
+                  setQuoteUpdate("");
+                }} />
               <span className="market-option-body">
                 <span className="market-option-copy">
                   <strong>{candidate.name}</strong>
@@ -406,11 +419,11 @@ export default function MarketStep({ analysis, productName, onNewProduct, initia
         </fieldset>
         <p className="visually-hidden" role="status">正在查看{activeMarket.candidate.name}的报价与需求依据。</p>
         {comparison.assessments.map((assessment) => <MarketResult key={assessment.market.candidate.country} assessment={assessment} evidence={evidence}
-          selected={activeMarket === assessment.market} actual={actualAdCosts[assessment.market.candidate.country] ?? null}
+          selected={activeMarket === assessment.market} recommendation={recommendation} actual={actualAdCosts[assessment.market.candidate.country] ?? null}
           onActual={(value) => onActualAdCost(assessment.market.candidate.country, value)}
           onCosts={updateCosts} onAddEvidence={addEvidence}
           onEvidence={onEvidence} onFinding={onFinding} onChoose={onChoose} />)}
-      </> : <p className="notice notice-info">还没有可比较的市场。请返回商品资料，重新选择候选市场。</p>}
+      </> : <>{recommendation}<p className="notice notice-info">还没有可比较的市场。请返回商品资料，重新选择候选市场。</p></>}
     </section>
     <div className="form-actions">
       <button className="button button-secondary" type="button" onClick={onBack}>返回商品资料</button>
