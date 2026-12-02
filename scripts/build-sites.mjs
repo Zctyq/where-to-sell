@@ -1,0 +1,53 @@
+import { build } from "esbuild";
+import { readdir, readFile } from "node:fs/promises";
+import { basename, extname, resolve } from "node:path";
+
+const client = await build({
+  entryPoints: ["deploy/client.tsx"],
+  outdir: ".site-client",
+  entryNames: "workbench",
+  bundle: true,
+  minify: true,
+  write: false,
+  target: "es2022",
+  define: { "process.env.NODE_ENV": '"production"' },
+  legalComments: "inline",
+});
+
+const mime = {
+  ".css": "text/css; charset=utf-8",
+  ".ico": "image/x-icon",
+  ".js": "text/javascript; charset=utf-8",
+  ".png": "image/png",
+  ".webp": "image/webp",
+};
+
+const assets = Object.fromEntries(client.outputFiles.map((file) => [
+  `/${basename(file.path)}`, { mime: mime[extname(file.path)], base64: Buffer.from(file.contents).toString("base64") },
+]));
+for (const file of await readdir("public")) {
+  if (!mime[extname(file)]) continue;
+  assets[`/${file}`] = { mime: mime[extname(file)], base64: (await readFile(resolve("public", file))).toString("base64") };
+}
+
+const html = `<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>这款卖哪儿？｜出海试卖工作台</title>
+<meta name="description" content="比较海外市场、核算试卖利润，并为选定市场制作广告。">
+<link rel="icon" href="/favicon.ico">
+<link rel="stylesheet" href="/workbench.css"></head>
+<body><div id="root"></div><script src="/workbench.js" type="module"></script></body></html>`;
+
+assets["/"] = { mime: "text/html; charset=utf-8", base64: Buffer.from(html).toString("base64") };
+
+await build({
+  entryPoints: ["deploy/worker.ts"],
+  outfile: "dist/server/index.js",
+  bundle: true,
+  minify: true,
+  format: "esm",
+  target: "es2022",
+  define: { SITE_ASSETS: JSON.stringify(assets) },
+  legalComments: "inline",
+  logLevel: "info",
+});

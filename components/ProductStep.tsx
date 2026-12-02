@@ -1,0 +1,161 @@
+"use client";
+/* eslint-disable @next/next/no-img-element */
+
+import { useId, useState, type ChangeEvent, type DragEvent, type FormEvent } from "react";
+import { countryOptions, modeLabel, numberValue } from "@/lib/format";
+import type { Product, Proposal, Sample } from "@/lib/types";
+
+interface Props {
+  product: Product;
+  image: string;
+  samples: Sample[];
+  proposal: Proposal | null;
+  countries: string[];
+  busy: string;
+  error: string;
+  onProduct: (product: Product, update: "profile" | "numbers" | "answer" | "planned") => void;
+  onImage: (file: File | null) => void;
+  onSample: (sample: Sample) => void;
+  onPropose: (countries?: string[], forceManual?: boolean) => void;
+  onResearch: () => void;
+}
+
+const changeOptions = ["配色与外观", "功能与尺寸", "包装与说明", "配件"];
+
+export function Upload({ image, onImage }: Pick<Props, "image" | "onImage">) {
+  const id = useId();
+  const [hover, setHover] = useState(false);
+  const onDrop = (event: DragEvent) => {
+    event.preventDefault();
+    setHover(false);
+    const file = event.dataTransfer.files[0];
+    if (file) onImage(file);
+  };
+  const onPick = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (file) onImage(file);
+    event.target.value = "";
+  };
+  return <div className="upload-group">
+    <input id={id} className="visually-hidden file-input" type="file" accept="image/png,image/jpeg,image/webp,image/avif,image/gif" onChange={onPick} />
+    <label htmlFor={id} className={`upload-area ${image ? "has-image" : ""} ${hover ? "is-dragging" : ""}`} onDrop={onDrop}
+      onDragOver={(event) => { event.preventDefault(); setHover(true); }} onDragLeave={() => setHover(false)}>
+      {image ? <><img src={image} alt="当前商品原图" /><span className="replace-image">更换商品图</span></> : <>
+        <span aria-hidden className="upload-icon">＋</span><strong>点选或拖入商品图</strong><small>PNG、JPG、WebP、AVIF、GIF · 最大 10 MB</small>
+      </>}
+    </label>
+    {image && <button className="text-button remove-image" type="button" onClick={() => onImage(null)}>移除图片</button>}
+  </div>;
+}
+
+export default function ProductStep(props: Props) {
+  const { product, image, samples, proposal, countries, busy, error, onProduct, onImage, onSample, onPropose, onResearch } = props;
+  const [countriesOpen, setCountriesOpen] = useState(countries.length > 0);
+  const [countryDraft, setCountryDraft] = useState<string[]>(countries);
+  const customCount = countryDraft.filter(Boolean).length;
+  const hasDuplicate = new Set(countryDraft.filter(Boolean)).size !== customCount;
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    onPropose(countryDraft.filter(Boolean));
+  };
+
+  return <>
+    <section className="work-panel">
+      <div className="panel-heading"><div><h2>商品档案</h2><p>填好产品资料，生成候选市场和需要确认的问题。</p></div>
+        <span className="panel-tag">商品</span>
+      </div>
+      <div className="product-layout">
+        <form className="product-form" onSubmit={submit}>
+          <fieldset disabled={Boolean(busy)} className="form-fields">
+            <div className="field-line">
+              <label>商品名称 <span className="required">*</span><input required maxLength={100} placeholder="例如：宠物饮水器" value={product.name}
+                onChange={(event) => onProduct({ ...product, name: event.target.value }, "profile")} /></label>
+              <label>主要用途<input maxLength={300} placeholder="例如：在家为猫狗提供流动饮水" value={product.use}
+                onChange={(event) => onProduct({ ...product, use: event.target.value }, "profile")} /></label>
+            </div>
+            <label>已确认卖点 <span className="field-aside">一行一条</span>
+              <textarea placeholder={"例如：可拆洗水碗\n低水位提醒"} rows={3} maxLength={1000}
+                value={product.benefits.map((benefit) => benefit.text).join("\n")}
+                onChange={(event) => {
+                  const existing = new Map(product.benefits.map((benefit) => [benefit.text, benefit.id]));
+                  const benefits = event.target.value.split("\n").map((value) => ({ id: existing.get(value) ?? crypto.randomUUID(), text: value }));
+                  onProduct({ ...product, benefits }, "profile");
+                }} />
+            </label>
+            <label>拟开发功能 <span className="field-aside">一行一项</span>
+              <textarea placeholder="例如：防水" rows={2} maxLength={500} value={product.planned.join("\n")}
+                onChange={(event) => onProduct({ ...product, planned: event.target.value.split("\n") }, "planned")} />
+            </label>
+            <div className="field-line money-line">
+              <label>预计售价<input type="number" min="0" step="any" inputMode="decimal" placeholder="可稍后填写" value={product.price ?? ""}
+                onChange={(event) => onProduct({ ...product, price: numberValue(event.target.value) }, "numbers")} /></label>
+              <label>货品成本<input type="number" min="0" step="any" inputMode="decimal" placeholder="可稍后填写" value={product.cost ?? ""}
+                onChange={(event) => onProduct({ ...product, cost: numberValue(event.target.value) }, "numbers")} /></label>
+              <label>商品币种<input maxLength={3} minLength={3} pattern="[A-Z]{3}" required list="currency-codes" value={product.currency} aria-label="商品币种"
+                onChange={(event) => onProduct({ ...product, currency: event.target.value.toUpperCase() }, "numbers")} /></label>
+            </div>
+            <div className="option-group"><span>可改动的部分</span><div className="chips">
+              {changeOptions.map((option) => <label className="chip" key={option}>
+                <input type="checkbox" checked={product.changes.includes(option)} onChange={(event) => onProduct({
+                  ...product, changes: event.target.checked ? [...product.changes, option] : product.changes.filter((change) => change !== option),
+                }, "profile")} />{option}
+              </label>)}
+            </div></div>
+            <div className="country-control">
+              <button type="button" className="text-button" aria-expanded={countriesOpen} onClick={() => setCountriesOpen(!countriesOpen)}>自选国家 {countriesOpen ? "−" : "＋"}</button>
+              {countriesOpen && <div className="country-fields">
+                {[0, 1, 2].map((index) => <label key={index}>国家 {index + 1}<select value={countryDraft[index] ?? ""} onChange={(event) => setCountryDraft((current) => {
+                  const next = [current[0] ?? "", current[1] ?? "", current[2] ?? ""];
+                  next[index] = event.target.value;
+                  return next;
+                })}>
+                  <option value="">自动推荐</option>
+                  {countryOptions.map((item) => <option value={item.code} key={item.code}>{item.name}</option>)}
+                </select></label>)}
+                <p>选择 1–3 个国家，空位由系统补齐。{hasDuplicate && "请选择不同的国家。"}</p>
+              </div>}
+            </div>
+            <div className="form-actions">
+              <button disabled={hasDuplicate} type="submit" className="button button-primary">{busy === "propose" ? "正在推荐…" : "推荐市场"}</button>
+              {error && <button type="button" className="button button-secondary" onClick={() => onPropose(countryDraft.filter(Boolean), true)}>继续使用离线数据</button>}
+            </div>
+          </fieldset>
+          {error && <p className="notice notice-error" role="alert">{error}</p>}
+        </form>
+        <aside className="product-aside">
+          <h3>商品图片</h3>
+          <Upload image={image} onImage={onImage} />
+          <div className="sample-box">
+            <h3>用样例体验</h3>
+            {samples.map((sample) => <button type="button" key={sample.id} disabled={Boolean(busy)}
+              aria-pressed={product.sampleId === sample.id} className="sample-card" onClick={() => { setCountryDraft([]); setCountriesOpen(false); onSample(sample); }}>
+              <img src={sample.image} alt="" /><span><strong>{sample.label}</strong><small>{sample.description}</small></span>
+              <span className="sample-select" aria-hidden>{product.sampleId === sample.id ? "✓" : "＋"}</span>
+            </button>)}
+          </div>
+        </aside>
+      </div>
+    </section>
+    {proposal && <section className="work-panel proposal-panel" id="candidate-plan">
+      <div className="panel-heading"><div><h2>候选市场与追问</h2><p>确认本次比较范围，再查需求、价格和进入障碍。</p></div><span className={`badge mode-${proposal.mode}`}>{modeLabel[proposal.mode]}</span></div>
+      <div className="candidate-grid">
+        {proposal.candidates.map((candidate) => <article className="candidate-card" key={candidate.country}>
+          <h3>{candidate.name} <span>{candidate.country}</span></h3>
+          <p>{candidate.reason}</p><p className="candidate-focus"><strong>研究重点</strong> {candidate.researchFocus}</p>
+          {candidate.queryTerms.length > 0 && <small lang={candidate.language}>{candidate.queryTerms.join(" · ")}</small>}
+        </article>)}
+      </div>
+      {proposal.questions.length > 0 && <>
+        <h3 className="subheading">确认商品细节</h3>
+        <p className="field-note">可以直接跳过，留空会记为「未知」。</p>
+        <div className="questions">{proposal.questions.map((question) => <label key={question.id}>
+          {question.text}<input value={product.answers[question.id] === "未知" ? "" : product.answers[question.id] ?? ""}
+            placeholder={question.placeholder ?? "未知"} maxLength={180} disabled={Boolean(busy)}
+            onChange={(event) => onProduct({ ...product, answers: { ...product.answers, [question.id]: event.target.value } }, "answer")} />
+        </label>)}</div>
+      </>}
+      {error && <p className="notice notice-error" role="alert">{error}</p>}
+      <button type="button" className="button button-primary" onClick={onResearch} disabled={Boolean(busy)}>{busy === "research" ? "正在查证…" : error ? "重试市场比较" : "查证并比较市场"}</button>
+    </section>}
+  </>;
+}

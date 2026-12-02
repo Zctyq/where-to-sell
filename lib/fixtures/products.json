@@ -1,0 +1,198 @@
+[
+  {
+    "id": "fan",
+    "label": "便携桌面风扇",
+    "description": "小空间送风 · USB-C 充电",
+    "image": "/sample-fan.webp",
+    "product": {
+      "sampleId": "fan",
+      "name": "便携桌面风扇",
+      "use": "为办公桌、床头或宿舍的小空间送风",
+      "benefits": [
+        { "id": "fan-usbc", "text": "USB-C 充电" },
+        { "id": "fan-speeds", "text": "三档风速" },
+        { "id": "fan-angle", "text": "可调俯仰角度" }
+      ],
+      "planned": [],
+      "changes": ["包装与说明", "配色与外观"],
+      "price": 30,
+      "cost": 12,
+      "currency": "USD",
+      "answers": {}
+    },
+    "questions": [
+      { "id": "fan-power", "text": "风扇如何供电？充满续航多久？", "placeholder": "例如 USB-C 充电，实测低档约 6 小时" },
+      { "id": "fan-scene", "text": "主要给哪个场景使用？", "placeholder": "例如 办公桌、床头或宿舍" },
+      { "id": "fan-size", "text": "机身尺寸和重量是多少？", "placeholder": "例如 16 × 14 × 8 cm，约 320 g" }
+    ],
+    "markets": [
+      {
+        "country": "SG",
+        "reason": "用英语商品页验证空调办公桌旁的个人送风场景。",
+        "focus": "桌面占用、低档噪声、USB-C 供电和本地送达成本",
+        "term": "rechargeable USB-C desk fan",
+        "audience": "共享办公室和居家办公的桌面用户",
+        "demandQuote": "I mainly want a small fan for my desk without taking up space or bothering colleagues.",
+        "demand": "演示反馈提到桌面占用和同事可感知的噪声，适合验证工位个人送风。",
+        "obstacleQuote": "Please state the charging input and what is included in the box.",
+        "obstacle": "消费者会核对充电输入、随盒配件和送达时间。",
+        "rationale": "可优先验证英语商品页、办公桌演示和可解释的含运价。",
+        "reversal": "若低档实测噪声超出桌面用户预期，或本地送达成本升高，重新评估先试顺序。",
+        "priceSamples": [
+          ["迷你三档桌面风扇", 39.9, "S$39.90 delivered for the three-speed mini desk fan."],
+          ["USB-C 充电桌面风扇", 44.9, "USB-C rechargeable desk fan, S$44.90 with local delivery."],
+          ["可调角度桌面风扇", 47.9, "Tilt-adjustable compact fan, S$47.90 including shipping."]
+        ],
+        "adaptations": [
+          ["包装说明", "barrier", "充电输入和随盒配件会影响购买判断。", "在英文包装和详情页写明输入参数与装箱清单。", "让 5 名目标用户只看包装，回答能用什么线及是否随盒附带。"],
+          ["功能尺寸", "demand", "在共享工位使用时，目标人群关心低档噪声和桌面占用。", "为下一版评估减振底座并记录占地。", "记录 0.5 米处各档噪声和占地尺寸，再做对照体验。"]
+        ],
+        "delivery": [4, 2, 2, 4]
+      },
+      {
+        "country": "TH",
+        "reason": "检验泰语短视频里小房间和宿舍桌面送风场景。",
+        "focus": "室内个人送风、泰语使用说明和季节性价格",
+        "term": "พัดลมตั้งโต๊ะชาร์จ USB-C ขนาดเล็ก",
+        "audience": "宿舍、租房和小房间的桌面用户",
+        "demandQuote": "อยากได้พัดลมตัวเล็กสำหรับโต๊ะอ่านหนังสือในหอพัก",
+        "demand": "演示反馈把小风扇用于宿舍书桌，值得围绕近距离使用验证。",
+        "obstacleQuote": "ควรระบุเวลาการใช้งานของแต่ละระดับความแรงให้ชัดเจน",
+        "obstacle": "各档续航和促销期到手价容易影响选择。",
+        "rationale": "可用小房间场景验证需求，含运价需要和更低价的样本复核。",
+        "reversal": "如果泰语内容能带来更低的每单获客成本，可以提前试卖。",
+        "priceSamples": [
+          ["便携桌面风扇", 749, "พัดลมตั้งโต๊ะขนาดเล็ก 749 บาท รวมค่าส่ง"],
+          ["USB-C 迷你风扇", 849, "พัดลมชาร์จ USB-C 849 บาท รวมค่าส่ง"],
+          ["可调角充电风扇", 949, "พัดลมปรับมุมได้ 949 บาท ราคาพร้อมส่ง"]
+        ],
+        "adaptations": [
+          ["包装说明", "barrier", "使用者想知道每档可以吹多久。", "在泰语快速指南中加各档实测续航和图示。", "测 3 台产品的实际续航，邀请读者复述图示信息。"],
+          ["使用场景", "demand", "演示样本提到宿舍书桌。", "制作泰语书桌场景图，标清风扇尺寸。", "对同一受众比较书桌图与通用图的点击和订单。"]
+        ],
+        "delivery": [6, 3, 3, 4]
+      },
+      {
+        "country": "MY",
+        "reason": "验证办公桌和宿舍两类场景，以及英语、马来语商品信息的理解差异。",
+        "focus": "小型桌面布局、双语开箱说明和含运价格分布",
+        "term": "kipas meja kecil boleh dicas USB-C",
+        "audience": "需要桌面个人送风的学生和办公室用户",
+        "demandQuote": "Saya cari kipas kecil untuk meja belajar dan mudah disimpan selepas guna.",
+        "demand": "演示样本强调学习桌及用后收纳，小体积的价值值得实测。",
+        "obstacleQuote": "Sila terangkan kandungan kotak dan kos penghantaran sebelum daftar keluar.",
+        "obstacle": "同款含运价可能因邮编和送达时效变化。",
+        "rationale": "用双语页面和分地区运费假设小量验证，先核对履约成本。",
+        "reversal": "若跨区域运费报价显著下降，重新比较首选市场。",
+        "priceSamples": [
+          ["USB-C 桌面风扇", 109, "Kipas meja USB-C, RM109 termasuk penghantaran."],
+          ["迷你充电风扇", 129, "Kipas mini boleh dicas, RM129 termasuk penghantaran."],
+          ["三档桌面风扇", 149, "Kipas meja tiga kelajuan, RM149 dengan penghantaran."]
+        ],
+        "adaptations": [
+          ["包装说明", "barrier", "购买者想确认装箱物品和快递口径。", "在英语、马来语说明中标示线材和装箱清单。", "对 5 名读者测试对两种说明的理解。"],
+          ["外观配色", "demand", "演示样本的重点是小空间使用，配色喜好仍待验证。", "准备一组中性色样片，先验证在学习桌上的观感。", "用同一场景换配色做小样本偏好测试。"]
+        ],
+        "delivery": [5, 2, 3, 4]
+      }
+    ]
+  },
+  {
+    "id": "backpack",
+    "label": "城市通勤背包",
+    "description": "18 L 容量 · 笔电分层",
+    "image": "/sample-backpack.webp",
+    "product": {
+      "sampleId": "backpack",
+      "name": "城市通勤背包",
+      "use": "单日通勤，携带笔记本电脑与随身物品",
+      "benefits": [
+        { "id": "bag-capacity", "text": "18 L 容量" },
+        { "id": "bag-laptop", "text": "独立笔记本电脑隔层" },
+        { "id": "bag-pocket", "text": "前置拉链口袋" }
+      ],
+      "planned": ["防水"],
+      "changes": ["包装与说明", "配色与外观"],
+      "price": 42,
+      "cost": 16,
+      "currency": "USD",
+      "answers": {}
+    },
+    "questions": [
+      { "id": "bag-capacity", "text": "实际容量和笔电隔层尺寸是多少？", "placeholder": "例如 18 L，内袋 35 × 25 cm" },
+      { "id": "bag-transport", "text": "买家主要怎样携带和通勤？", "placeholder": "例如 双肩背，地铁接步行" },
+      { "id": "bag-material", "text": "面料和肩带有哪些已测试的规格？", "placeholder": "例如 涤纶面料，肩带长度可调" }
+    ],
+    "markets": [
+      {
+        "country": "JP",
+        "reason": "用日语页面检验铁路通勤中取放笔电、随身携带的场景。",
+        "focus": "电车通勤、笔电隔层内径、包体厚度和取物动线",
+        "term": "通勤 リュック 18L PC収納",
+        "audience": "乘电车通勤、携带笔记本电脑的办公室人群",
+        "demandQuote": "毎日の電車通勤で使うため、PCと小物を分けて取り出せると便利です。",
+        "demand": "演示反馈关注拥挤通勤时的取放，适合用笔电和小物分装场景验证。",
+        "obstacleQuote": "パソコン収納部の内寸と、本体の厚みを商品ページで確認したいです。",
+        "obstacle": "只写总容量可能导致误选，需给出外部厚度和隔层实测内径。",
+        "rationale": "现有分层适合通勤场景演示，先用日语页面确认尺寸信息能否降低购买疑虑。",
+        "reversal": "如果主流机型装不下，或试投获客成本高于当前余量，先改页面或暂停。",
+        "priceSamples": [
+          ["17 L 通勤电脑包", 5980, "17Lの通勤用PCリュック、送料込みで5,980円。"],
+          ["18 L 分层通勤背包", 6480, "18Lの仕切り付きリュック、送料込み6,480円。"],
+          ["20 L 笔电背包", 6980, "20LのノートPC収納リュック、送料込み6,980円。"]
+        ],
+        "adaptations": [
+          ["包装说明", "barrier", "对隔层尺寸和包体厚度的关注可能影响购买。", "在日文包装添加内径实测图和容量说明。", "给 3 个不同尺寸的常见笔电做装入测试。"],
+          ["功能尺寸", "demand", "电车通勤的小物取用是否方便值得验证。", "为下一版评估上方取物口和收纳布局。", "记录模拟拥挤车厢中取出随身小物的平均时间。"]
+        ],
+        "delivery": [6, 3, 3, 5]
+      },
+      {
+        "country": "DE",
+        "reason": "用德语结果确认步行、公交和骑行接驳的通勤携带需求。",
+        "focus": "笔电分仓、骑行接驳携带、雨天防护需求和退货成本",
+        "term": "Pendlerrucksack 18 Liter Laptopfach",
+        "audience": "步行、公交或骑行接驳的通勤者",
+        "demandQuote": "Für den Arbeitsweg möchte ich Laptop und Kleinteile getrennt unterbringen.",
+        "demand": "演示样本关注通勤时笔电与小物分装。",
+        "obstacleQuote": "Vor dem Kauf sind die Laptopmaße und Hinweise zu Regen für mich wichtig.",
+        "obstacle": "演示反馈提出雨天使用和笔电尺寸，雨天防护尚待测试。",
+        "rationale": "用分装功能验证基本场景，同时测试雨天防护需求是否影响转化。",
+        "reversal": "若受众把已验证的雨天防护视为购买前提，优先验证改款。",
+        "priceSamples": [
+          ["18 L 笔电通勤背包", 37.9, "18-Liter-Pendlerrucksack, 37,90 € inkl. Versand."],
+          ["17 L 分层日用背包", 42.9, "Tagesrucksack mit Laptopfach, 42,90 € inkl. Versand."],
+          ["20 L 城市通勤背包", 46.9, "20 Liter Stadtrucksack, 46,90 € inkl. Versand."]
+        ],
+        "adaptations": [
+          ["包装说明", "barrier", "样本用户希望核对尺寸以及真实的雨天使用限制。", "在德语信息页标注实测内径和护理说明。", "让试用者复述允许的保养和使用方式。"],
+          ["功能尺寸", "barrier", "有些通勤者会在户外接驳，防水需求待验证。", "验证防水需求，再评估结构或材料改动。", "先访谈不同通勤方式的买家，再做包体和拉链泼水对照。"]
+        ],
+        "delivery": [8, 4, 4, 5]
+      },
+      {
+        "country": "US",
+        "reason": "对比城市办公、高校与多方式通勤中的单日携带需求。",
+        "focus": "笔电尺寸、装载清单、办公和高校受众及配送退货",
+        "term": "18L commuter backpack laptop compartment",
+        "audience": "每天往返办公室或校园、随身携带笔电的使用者",
+        "demandQuote": "I need a daily bag that keeps my laptop separate from cables and keys.",
+        "demand": "演示反馈把笔电分装和小物整理视为日用需求。",
+        "obstacleQuote": "I need to see what fits and what the delivered price actually is.",
+        "obstacle": "用户希望看到可装物品、尺寸单位和到手价。",
+        "rationale": "现有隔层方便做广告实拍；先验证价差是否足以覆盖配送和退货。",
+        "reversal": "若可用本地仓降低最后一公里和退货成本，可重新比较。",
+        "priceSamples": [
+          ["18 L 日用笔电双肩包", 34.99, "$34.99 delivered for the 18 L laptop daypack."],
+          ["20 L 城市通勤包", 39.99, "$39.99 with standard shipping for the commuter backpack."],
+          ["18 L 分区笔电背包", 45.99, "$45.99 including shipping for the organizer backpack."]
+        ],
+        "adaptations": [
+          ["包装说明", "barrier", "用户希望在下单前知道笔电是否能装入。", "在商品页同时用英寸、厘米标明内袋尺寸。", "邀请 5 名用户按标注判断自己的笔电是否适配。"],
+          ["使用场景", "demand", "分开携带笔电、线材和钥匙是示例中的通勤诉求。", "实拍一组主要隔层与日常装载图。", "比较装载图对商品页转化率的影响。"]
+        ],
+        "delivery": [9, 4, 5, 5]
+      }
+    ]
+  }
+]
