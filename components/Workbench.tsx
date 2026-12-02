@@ -435,8 +435,11 @@ export default function Workbench() {
             <CreativeStep key={plan.country} product={plan.product} market={market} image={plan.image} mode={plan.analysis.mode}
               evidence={currentEvidence.filter((evidence) => evidence.country === plan.country)}
               allowance={calculateAdAllowance(market.costs)} settings={plan.creatives[plan.country] ?? createCreativeSettings(plan.product, market)}
-              onSettingsChange={(settings) => setPlan((current) => {
+              onSettingsChange={(update) => setPlan((current) => {
                 if (current.step !== 2 || current.product !== plan.product || current.country !== plan.country) return current;
+                const existing = current.creatives[current.country] ?? createCreativeSettings(current.product, market);
+                const settings = update(existing);
+                if (settings === existing) return current;
                 return { ...current, creatives: { ...current.creatives, [current.country]: settings } };
               })}
               onShowEvidence={showEvidence} onShowProduct={(id, evidenceIds = []) => setDetails([{ type: "product", id, evidenceIds }])} />
