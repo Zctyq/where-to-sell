@@ -242,9 +242,14 @@ a { color: var(--brand-dark); }
 .recommendation small { font-size: .88rem; font-weight: 700; color: var(--brand-dark); }
 .recommendation h3 { margin: 2px 0 4px; font-size: 1.24rem; }
 .recommendation p { line-height: 1.55; }
+.recommendation-content { min-width: 0; flex: 1; }
+.recommendation-changes { display: grid; gap: 4px; margin-top: 12px; padding: 10px 13px; border-radius: 10px; background: #fff9; font-size: .91rem; }
+.recommendation-changes h4 { color: #493573; }
+.quote-update { margin-top: 10px; border-left: 3px solid #537932; border-radius: 4px; padding: 8px 11px; color: #31561c; background: #f0f8e7; font-size: .9rem; }
 .market-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: start; }
 .market-count-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .market-card { min-width: 0; padding: 15px; border: 1px solid var(--line); border-radius: 15px; }
+.market-preferred { border-color: #a78de3; }
 .market-card-header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; align-items: flex-start; padding-bottom: 10px; }
 .market-card-header h3 { font-size: 1.32rem; }
 .market-card-header small { color: var(--muted); font-size: .87rem; }
@@ -257,10 +262,19 @@ a { color: var(--brand-dark); }
 .evidence-link { padding: 3px 7px; border: 1px solid #e0d3f6; border-radius: 7px; background: var(--surface); color: var(--brand-dark); font-size: .83rem; font-weight: 690; }
 .evidence-link:hover { background: var(--lavender); }
 .price-value { color: #35216d; font-size: 1.05rem; }
-.allowance-box { display: grid; gap: 4px; padding: 12px 13px; margin-bottom: 11px; border-radius: 11px; background: #f1ebfc; color: #462a95; }
+.market-evidence-summary, .market-economics { display: grid; gap: 6px; padding: 12px 0; border-top: 1px solid var(--line); }
+.market-evidence-summary h4, .market-economics h4, .market-evidence-summary p { font-size: .9rem; }
+.market-price strong { display: block; }
+.allowance-box { display: grid; gap: 2px; padding: 10px 12px; border-radius: 10px; background: #f1ebfc; color: #462a95; }
 .allowance-box span { font-size: .88rem; font-weight: 690; }
 .allowance-box output { font-size: 1.55rem; font-weight: 800; }
 .allowance-negative { color: #8b302f; background: #fff0ef; }
+.actual-ad-cost { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: center; gap: 5px; margin-top: 3px; font-size: .88rem; font-weight: 650; }
+.actual-ad-cost span { color: var(--muted); font-size: .8rem; font-weight: 450; }
+.actual-ad-cost input { justify-self: end; width: 100%; max-width: 110px; min-width: 0; min-height: 40px; border: 1px solid #ddd6ea; border-radius: 9px; padding: 7px 9px; color: var(--ink); font-weight: 450; }
+.profit-gap p { border-radius: 8px; padding: 6px 9px; background: #eff8e7; color: #31561c; font-size: .9rem; font-weight: 670; }
+.profit-gap .profit-shortfall { background: #fff0ef; color: #8b302f; }
+.profit-gap .field-note { background: var(--surface); color: var(--muted); font-weight: 450; }
 .costs-detail { margin-bottom: 11px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; }
 .costs-detail summary { cursor: pointer; font-size: .91rem; font-weight: 680; color: var(--brand-dark); }
 .costs-detail[open] summary { margin-bottom: 8px; }

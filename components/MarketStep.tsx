@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { amount, externalUrl, isZhihuCommunity, modeLabel, numberValue, today } from "@/lib/format";
-import { calculateAdAllowance, evidenceLandingPrice } from "@/lib/money";
+import { compareMarkets } from "@/lib/market";
+import { calculateProfitGap } from "@/lib/money";
 import type { Analysis, Costs, Evidence, EvidencePrice, Finding, Market } from "@/lib/types";
 import ZhihuSearch, { type ZhihuResult } from "./ZhihuSearch";
 import "./zhihu-search.css";
@@ -16,44 +17,75 @@ const costsFields = [
   ["profit", "目标利润"],
 ] as const;
 
-export const verdictLabel = { trial: "可小额试卖", adjust: "先调整条件", research: "补证据后再判断" };
+const verdictLabel = { trial: "可小额试卖", adjust: "先调整条件", research: "补证据后再判断" };
+const percent = new Intl.NumberFormat("zh-CN", { style: "percent", maximumFractionDigits: 2 });
 
-function marketPrices(market: Market, evidence: Evidence[]) {
-  const prices = evidence.filter((item) => item.country === market.candidate.country && item.kind === "price" && item.price && !isZhihuCommunity(item));
-  const comparable = prices.flatMap((item) => {
-    const value = evidenceLandingPrice(item.price, market.costs.currency);
-    return value === null ? [] : [{ item, value }];
-  });
-  const sampleCount = new Set(comparable.map(({ item }) => item.product.normalize("NFKC").trim().toLowerCase())).size;
-  return { prices, comparable, sampleCount };
+function Recommendation({ comparison, quoteUpdate }: { comparison: ReturnType<typeof compareMarkets>; quoteUpdate: string }) {
+  const { preferred, alternative, basis, costChange, evidenceReplacement } = comparison;
+  const name = preferred?.market.candidate.name;
+  let reason = "";
+  if (preferred) {
+    const limit = amount(preferred.allowance, preferred.market.costs.currency);
+    if (!alternative) {
+      reason = `本次只有${name}符合小额试投条件，每单可留 ${limit} 做广告。`;
+    } else {
+      const alternativeName = alternative.market.candidate.name;
+      const tiedBudget = comparison.useShare ? "可用于广告的实收占比相同" : "每单广告费上限相同";
+      if (basis === "ad-allowance") {
+        reason = `${name}每单可留 ${limit} 做广告，高于${alternativeName}的 ${amount(alternative.allowance, alternative.market.costs.currency)}。`;
+      } else if (basis === "allowance-share") {
+        reason = `候选市场的核算币种有差异，按可用于广告的实收占比比较。${name}为 ${percent.format(preferred.allowanceShare)}，${alternativeName}为 ${percent.format(alternative.allowanceShare)}。`;
+      } else if (basis === "price-headroom") {
+        reason = `与${alternativeName}的${tiedBudget}，${name}的到手价离当地样本上限更远。`;
+      } else {
+        reason = `与${alternativeName}的${tiedBudget}，价格余量也相同，按候选顺序先试${name}。`;
+      }
+    }
+  }
+
+  return <section className="recommendation" aria-label="市场推荐">
+    <div className="recommendation-icon" aria-hidden>✳</div>
+    <div className="recommendation-content">
+      {preferred ? <>
+        <small>首选试卖市场</small><h3>{name}</h3>
+        <p>{reason} 报价数量用于判断证据覆盖。</p>
+        <div className="recommendation-changes">
+          <h4>什么情况会改选</h4>
+          {costChange && <p>其他条件相同时，{name}每单履约费用再增加 {amount(costChange.additionalFulfillment, preferred.market.costs.currency)}，{costChange.replacement ? `首选改为${costChange.replacement.market.candidate.name}` : "暂缓推荐试卖"}。</p>}
+          {preferred.checkout !== null && <p>如果可比报价的最高含运价降到 {amount(preferred.checkout, preferred.market.costs.currency)} 以下，或当地需求依据失效，{evidenceReplacement ? `首选改为${evidenceReplacement.market.candidate.name}` : "暂缓推荐试卖"}。</p>}
+        </div>
+      </> : <><h3>暂缓确认首选市场</h3><p>补齐下方缺项或调整成本及售价后，页面会重新判断。仍可选择市场制作素材。</p></>}
+      <div aria-live="polite" aria-atomic="true">{quoteUpdate && <p className="quote-update">{quoteUpdate}</p>}</div>
+    </div>
+  </section>;
 }
 
-function hasMarketDemand(market: Market, evidence: Evidence[]) {
-  return evidence.some((item) => item.kind === "demand" && item.country === market.candidate.country &&
-    market.demand.evidenceIds.includes(item.id) && !isZhihuCommunity(item));
-}
+const displayNumber = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 2 });
 
-export function evaluateMarket(market: Market, evidence: Evidence[]) {
-  const allowance = calculateAdAllowance(market.costs);
-  const { comparable } = marketPrices(market, evidence);
-  const checkout = market.checkoutPrice;
-  if (allowance !== null && allowance <= 0) return "adjust";
-  if (allowance === null || !hasMarketDemand(market, evidence) || !comparable.length || checkout === null) return "research";
-  if (checkout > Math.max(...comparable.map(({ value }) => value))) return "adjust";
-  return "trial";
-}
-
-export function chooseMarket(analysis: Analysis) {
-  const { markets, evidence } = analysis;
-  const best = markets.filter((market) => evaluateMarket(market, evidence) === "trial").sort((a, b) => {
-    const samples = (market: Market) => marketPrices(market, evidence).sampleCount;
-    const gap = (market: Market) => {
-      const high = Math.max(...marketPrices(market, evidence).comparable.map(({ value }) => value));
-      return high > 0 ? 1 - (market.checkoutPrice ?? high) / high : 0;
-    };
-    return samples(b) - samples(a) || gap(b) - gap(a);
-  });
-  return best[0];
+function AdBudget({ market, allowance, actual, onActual }: {
+  market: Market; allowance: number | null; actual: number | null; onActual: (actual: number | null) => void;
+}) {
+  const { candidate, costs: { currency } } = market;
+  const gap = calculateProfitGap(allowance, actual);
+  return <section className="market-economics" aria-label={`${candidate.name}试投经济性`}>
+    <h4>试投经济性</h4>
+    <div className={`allowance-box ${allowance !== null && allowance <= 0 ? "allowance-negative" : ""}`}>
+      <span>每单广告费上限</span>
+      <output data-testid={`allowance-${candidate.country}`}>{allowance === null ? "待补成本" : amount(Math.max(0, allowance), currency)}</output>
+      {allowance !== null && allowance < 0 && <small>广告费为 0 时，每单离目标利润还差 {amount(-allowance, currency)}。</small>}
+      {allowance === 0 && <small>广告费为 0 时，每单刚好达到目标利润。</small>}
+    </div>
+    <label className="actual-ad-cost">实际每单广告费 <span>({currency})</span>
+      <input aria-label={`${candidate.name} 实际每单广告费`} type="number" min="0" step="any" placeholder="可选填" value={actual ?? ""}
+        onChange={(event) => onActual(numberValue(event.target.value))} />
+    </label>
+    <div className="profit-gap" aria-live="polite" aria-atomic="true">
+      {gap !== null && <p className={gap < 0 ? "profit-shortfall" : undefined}>
+        {gap === 0 ? "每单刚好达到目标利润" : `每单比目标利润${gap < 0 ? "少" : "多"} ${displayNumber.format(Math.abs(gap))} ${currency}`}
+      </p>}
+      {actual !== null && gap === null && <p className="field-note">补齐成本后可查看与目标利润的差额。</p>}
+    </div>
+  </section>;
 }
 
 function EvidenceButton({ id, onSelect }: { id: string; onSelect: (id: string) => void }) {
@@ -148,6 +180,8 @@ function ManualEvidenceForm({ country, marketName, currency, imported, onAdd, on
 
 interface Props {
   analysis: Analysis;
+  actualAdCosts: Record<string, number | null>;
+  onActualAdCost: (country: string, actual: number | null) => void;
   onCosts: (country: string, patch: Partial<Costs>, checkoutPrice?: number | null) => void;
   onAddEvidence: (evidence: Evidence) => void;
   onEvidence: (id: string) => void;
@@ -156,50 +190,87 @@ interface Props {
   onBack: () => void;
 }
 
-export default function MarketStep({ analysis, onCosts, onAddEvidence, onEvidence, onFinding, onChoose, onBack }: Props) {
+export default function MarketStep({ analysis, actualAdCosts, onActualAdCost, onCosts, onAddEvidence, onEvidence, onFinding, onChoose, onBack }: Props) {
   const [evidenceForm, setEvidenceForm] = useState<{ country: string; imported?: ZhihuResult } | null>(null);
   const [searchCountry, setSearchCountry] = useState("");
   const [importNumber, setImportNumber] = useState(0);
+  const [quoteUpdate, setQuoteUpdate] = useState("");
   const { markets, evidence } = analysis;
-  const preferred = chooseMarket(analysis);
+  const comparison = compareMarkets(analysis);
+
+  const updateCosts: Props["onCosts"] = (country, patch, checkoutPrice) => {
+    setQuoteUpdate("");
+    onCosts(country, patch, checkoutPrice);
+  };
+
+  const addEvidence = (item: Evidence) => {
+    onAddEvidence(item);
+    if (item.kind !== "price") {
+      setQuoteUpdate("");
+      return;
+    }
+    const next = compareMarkets({ ...analysis, evidence: [...evidence, item] });
+    const prevMarket = comparison.assessments.find(({ market }) => market.candidate.country === item.country);
+    const nextMarket = next.assessments.find(({ market }) => market.candidate.country === item.country);
+    if (!prevMarket || !nextMarket) return;
+    const { name } = nextMarket.market.candidate;
+    const coverage = nextMarket.sampleCount > prevMarket.sampleCount
+      ? `${name}的可比价格样本增至 ${nextMarket.sampleCount} 个。`
+      : `${name}已新增一条报价，可比商品数量仍为 ${nextMarket.sampleCount} 个。`;
+    const before = comparison.preferred?.market.candidate;
+    const after = next.preferred?.market.candidate;
+    let outcome = after ? `首选改为${after.name}。` : "本次暂缓推荐试卖。";
+    if (after?.country === before?.country) {
+      outcome = after ? `首选仍为${after.name}。` : "本次仍需先补齐试投条件。";
+      if (after && next.basis === "ad-allowance") outcome = `首选仍为${after.name}，每单可留给广告的钱更多。`;
+    }
+    setQuoteUpdate(coverage + outcome);
+  };
   return <>
     <section className="work-panel">
       <div className="panel-heading"><div><h2>比较试卖市场</h2><p>本次范围 · {markets.map((market) => market.candidate.name).join("、")}</p></div>
         <span className={`badge mode-${analysis.mode}`}>{modeLabel[analysis.mode]}</span></div>
-      <div className="recommendation">
-        <div className="recommendation-icon" aria-hidden>✳</div>
-        {preferred ? <div><small>首选试卖市场</small><h3>{preferred.candidate.name}</h3>
-          <p>当地需求有来源，预计到手价在样本上限内，每单可承受获客成本为 {amount(calculateAdAllowance(preferred.costs) ?? 0, preferred.costs.currency)}。</p>
-          <p><strong>可能推翻判断</strong> {preferred.reversal}</p></div>
-          : <div><h3>暂缓确认首选市场</h3><p>下方列出了每个国家需要补齐的证据或待调整的成本。仍可选择一个市场制作素材。</p></div>}
-      </div>
+      <Recommendation comparison={comparison} quoteUpdate={quoteUpdate} />
       <div className={`market-grid market-count-${markets.length}`}>
-        {markets.map((market) => {
+        {comparison.assessments.map(({ market, prices, sampleCount, hasDemand, priceLow, priceHigh, allowance, verdict, issues }) => {
           const { candidate, costs } = market;
-          const { prices, comparable, sampleCount } = marketPrices(market, evidence);
+          const isPreferred = comparison.preferred?.market.candidate.country === candidate.country;
           const supplemental = evidence.filter((item) => item.country === candidate.country && (isZhihuCommunity(item) ||
             (item.mode === "manual" && item.kind !== "price" && !market.demand.evidenceIds.includes(item.id) && !market.obstacle.evidenceIds.includes(item.id))));
-          const values = comparable.map(({ value }) => value);
-          const min = Math.min(...values);
-          const max = Math.max(...values);
-          const summary = comparable.length ? (min === max ? amount(min, costs.currency) : `${amount(min, costs.currency)}–${amount(max, costs.currency)}`) : "暂无可比含运价";
-          const allowance = calculateAdAllowance(costs);
-          const verdict = evaluateMarket(market, evidence);
+          const summary = priceLow === null || priceHigh === null ? "暂无可比含运价"
+            : priceLow === priceHigh ? amount(priceLow, costs.currency) : `${amount(priceLow, costs.currency)}–${amount(priceHigh, costs.currency)}`;
           const missing = new Set(market.missing.filter((item) => {
-            if (comparable.length && item.includes("含运")) return false;
-            if (hasMarketDemand(market, evidence) && (item.includes("需求证据") || item.includes("需求来源"))) return false;
+            if (sampleCount > 0 && item.includes("含运")) return false;
+            if (hasDemand && (item.includes("需求证据") || item.includes("需求来源"))) return false;
             if (market.obstacle.evidenceIds.length && item.includes("障碍依据")) return false;
             return true;
           }));
-          if (sampleCount < 3) missing.add(`同口径可比商品 ${sampleCount}/3，继续补样本`);
-          if (supplemental.some((item) => item.kind === "demand" && isZhihuCommunity(item)) && !hasMarketDemand(market, evidence)) {
-            missing.add("补当地零售商、统计或用户评价等需求依据");
-          }
+          if (issues.includes("missing-comparable")) missing.add("补充同规格、同口径的含运报价");
+          if (issues.includes("missing-demand")) missing.add("补当地零售商、统计或用户评价等需求依据");
           if (costs.currency.length !== 3) missing.add("补齐核算币种");
-          if (market.checkoutPrice === null) missing.add("填写预计买家含运到手价");
+          if (issues.includes("missing-checkout")) missing.add("填写预计买家含运到手价");
           if (allowance === null) missing.add("补齐每单成本项目");
-          return <article className="market-card" key={candidate.country}>
+          return <article className={`market-card${isPreferred ? " market-preferred" : ""}`} key={candidate.country} aria-label={candidate.name}>
             <header className="market-card-header"><div><h3>{candidate.name}</h3><small>{candidate.country} · {candidate.languageName} · {candidate.currency}</small></div><span className={`badge verdict-${verdict}`}>{verdictLabel[verdict]}</span></header>
+            <section className="market-evidence-summary" aria-label={`${candidate.name}证据覆盖`}>
+              <div className="market-field-head"><h4>证据覆盖</h4>{sampleCount > 0 && sampleCount < 3 && <span className="badge hypothesis">价格样本较少</span>}</div>
+              <p>{hasDemand ? "已有当地需求依据" : "当地需求待查"} · 可比报价 {sampleCount} 个</p>
+              <p className="market-price">当地同类商品含运价 <strong className="price-value">{summary}</strong></p>
+              {market.checkoutPrice !== null && priceLow !== null && priceHigh !== null && <p className="field-note">预计到手价{market.checkoutPrice > priceHigh ? `高于样本上限 ${amount(market.checkoutPrice - priceHigh, costs.currency)}` : market.checkoutPrice < priceLow ? "低于样本下限" : "落在可比价格带内"}。</p>}
+              {prices.length > 0 && <div className="evidence-row">{prices.map((item) => <EvidenceButton key={item.id} id={item.id} onSelect={onEvidence} />)}</div>}
+            </section>
+            <AdBudget market={market} allowance={allowance} actual={actualAdCosts[candidate.country] ?? null}
+              onActual={(actual) => onActualAdCost(candidate.country, actual)} />
+            <details className="costs-detail">
+              <summary>售价、运费与成本</summary>
+              <p className="field-note">实收初始采用预计售价，请按扣税后金额修正。其余费用采用同一税费口径，确认为 0 可直接填 0。切换币种后请按新币种重填金额。</p>
+              <div className="field-line">
+                <CurrencyField country={candidate.name} currency={costs.currency} onChange={(currency) => updateCosts(candidate.country, { currency })} />
+                <label>预计含运到手价<input aria-label={`${candidate.name} 预计含运到手价`} min="0" step="any" type="number" value={market.checkoutPrice ?? ""} onChange={(event) => updateCosts(candidate.country, {}, numberValue(event.target.value))} /></label>
+                {costsFields.map(([key, label]) => <label key={key}>{label}<input aria-label={`${candidate.name} ${label}`} type="number" min="0" step="any" value={costs[key] ?? ""}
+                  onChange={(event) => updateCosts(candidate.country, { [key]: numberValue(event.target.value) })} /></label>)}
+              </div>
+            </details>
             <div className="market-field"><h4>目标人群</h4><p>{market.audience}</p></div>
             <FindingLine label="需求依据" finding={market.demand} onEvidence={onEvidence} onFinding={onFinding} />
             <FindingLine label="主要障碍" finding={market.obstacle} onEvidence={onEvidence} onFinding={onFinding} />
@@ -207,27 +278,6 @@ export default function MarketStep({ analysis, onCosts, onAddEvidence, onEvidenc
               {supplemental.some(isZhihuCommunity) && <p className="field-note">知乎社区提供经验线索。评估价格和需求时，继续核对当地来源。</p>}
               <div className="evidence-row">{supplemental.map((item) => <EvidenceButton key={item.id} id={item.id} onSelect={onEvidence} />)}</div>
             </div>}
-            <div className="market-field">
-              <h4>当地同类商品含运价</h4><strong className="price-value">{summary}</strong>
-              <p className="field-note">可比样本 {sampleCount} 种 · 采集报价 {prices.length} 条</p>
-              {market.checkoutPrice !== null && comparable.length > 0 && <p>预计到手价{market.checkoutPrice > max ? `高于样本上限 ${amount(market.checkoutPrice - max, costs.currency)}` : market.checkoutPrice < min ? "低于样本下限" : "落在可比价格带内"}。</p>}
-              {prices.length > 0 && <div className="evidence-row">{prices.map((item) => <EvidenceButton key={item.id} id={item.id} onSelect={onEvidence} />)}</div>}
-            </div>
-            <div className={`allowance-box ${allowance !== null && allowance < 0 ? "allowance-negative" : ""}`}>
-              <span>每单可承受获客成本</span><output data-testid={`allowance-${candidate.country}`}>{allowance === null ? "待补成本" : amount(allowance, costs.currency)}</output>
-              {allowance !== null && allowance < 0 && <small>距目标利润还差 {amount(-allowance, costs.currency)}。先降低履约费或调整售价。</small>}
-              {allowance === 0 && <small>当前没有获客预算余量。</small>}
-            </div>
-            <details className="costs-detail">
-              <summary>售价、运费与成本</summary>
-              <p className="field-note">实收初始采用预计售价，请按扣税后金额修正。其余费用采用同一税费口径，确认为 0 可直接填 0。切换币种后请按新币种重填金额。</p>
-              <div className="field-line">
-                <CurrencyField country={candidate.name} currency={costs.currency} onChange={(currency) => onCosts(candidate.country, { currency })} />
-                <label>预计含运到手价<input aria-label={`${candidate.name} 预计含运到手价`} min="0" step="any" type="number" value={market.checkoutPrice ?? ""} onChange={(event) => onCosts(candidate.country, {}, numberValue(event.target.value))} /></label>
-                {costsFields.map(([key, label]) => <label key={key}>{label}<input aria-label={`${candidate.name} ${label}`} type="number" min="0" step="any" value={costs[key] ?? ""}
-                  onChange={(event) => onCosts(candidate.country, { [key]: numberValue(event.target.value) })} /></label>)}
-              </div>
-            </details>
             <FindingLine label="行动建议依据" finding={market.rationale} onEvidence={onEvidence} onFinding={onFinding} />
             {missing.size > 0 && <div className="market-field market-missing"><h4>待补数据</h4><ul>{[...missing].map((item) => <li key={item}>{item}</li>)}</ul></div>}
             <div className="market-actions">
@@ -240,7 +290,7 @@ export default function MarketStep({ analysis, onCosts, onAddEvidence, onEvidenc
               setImportNumber((number) => number + 1);
             }} />}
             {evidenceForm?.country === candidate.country && <ManualEvidenceForm key={importNumber} country={candidate.country} marketName={candidate.name}
-              imported={evidenceForm.imported} currency={costs.currency} onAdd={onAddEvidence} onClose={() => setEvidenceForm(null)} />}
+              imported={evidenceForm.imported} currency={costs.currency} onAdd={addEvidence} onClose={() => setEvidenceForm(null)} />}
           </article>;
         })}
       </div>
