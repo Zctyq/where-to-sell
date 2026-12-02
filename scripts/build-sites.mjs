@@ -34,7 +34,7 @@ const html = `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>择港｜出海试卖工作台</title>
 <meta name="description" content="比较海外市场、核算试卖利润，并为选定市场制作广告。">
-<link rel="icon" href="/favicon.ico">
+<link rel="icon" href="/brand-placeholder.png">
 <link rel="stylesheet" href="/workbench.css"></head>
 <body><div id="root"></div><script src="/workbench.js" type="module"></script></body></html>`;
 

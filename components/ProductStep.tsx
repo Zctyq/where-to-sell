@@ -61,8 +61,7 @@ export default function ProductStep(props: Props) {
 
   return <>
     <section className="work-panel">
-      <div className="panel-heading"><div><h2>商品档案</h2><p>填好产品资料，生成候选市场和需要确认的问题。</p></div>
-        <span className="panel-tag">商品</span>
+      <div className="panel-heading"><div><h2 tabIndex={-1}>准备商品资料</h2><p>{product.sampleId ? "已载入样例，可直接找候选市场，也可以调整资料。" : "先填写商品名称。补充用途和卖点，比较会更具体。"}</p></div>
       </div>
       <div className="product-layout">
         <form className="product-form" onSubmit={submit}>
@@ -82,41 +81,47 @@ export default function ProductStep(props: Props) {
                   onProduct({ ...product, benefits }, "profile");
                 }} />
             </label>
-            <label>拟开发功能 <span className="field-aside">一行一项</span>
-              <textarea placeholder="例如：防水" rows={2} maxLength={500} value={product.planned.join("\n")}
-                onChange={(event) => onProduct({ ...product, planned: event.target.value.split("\n") }, "planned")} />
-            </label>
-            <div className="field-line money-line">
-              <label>预计售价<input type="number" min="0" step="any" inputMode="decimal" placeholder="可稍后填写" value={product.price ?? ""}
-                onChange={(event) => onProduct({ ...product, price: numberValue(event.target.value) }, "numbers")} /></label>
-              <label>货品成本<input type="number" min="0" step="any" inputMode="decimal" placeholder="可稍后填写" value={product.cost ?? ""}
-                onChange={(event) => onProduct({ ...product, cost: numberValue(event.target.value) }, "numbers")} /></label>
-              <label>商品币种<input maxLength={3} minLength={3} pattern="[A-Z]{3}" required list="currency-codes" value={product.currency} aria-label="商品币种"
-                onChange={(event) => onProduct({ ...product, currency: event.target.value.toUpperCase() }, "numbers")} /></label>
-            </div>
-            <div className="option-group"><span>可改动的部分</span><div className="chips">
-              {changeOptions.map((option) => <label className="chip" key={option}>
-                <input type="checkbox" checked={product.changes.includes(option)} onChange={(event) => onProduct({
-                  ...product, changes: event.target.checked ? [...product.changes, option] : product.changes.filter((change) => change !== option),
-                }, "profile")} />{option}
-              </label>)}
-            </div></div>
-            <div className="country-control">
-              <button type="button" className="text-button" aria-expanded={countriesOpen} onClick={() => setCountriesOpen(!countriesOpen)}>自选国家 {countriesOpen ? "−" : "＋"}</button>
-              {countriesOpen && <div className="country-fields">
-                {[0, 1, 2].map((index) => <label key={index}>国家 {index + 1}<select value={countryDraft[index] ?? ""} onChange={(event) => setCountryDraft((current) => {
-                  const next = [current[0] ?? "", current[1] ?? "", current[2] ?? ""];
-                  next[index] = event.target.value;
-                  return next;
-                })}>
-                  <option value="">自动推荐</option>
-                  {countryOptions.map((item) => <option value={item.code} key={item.code}>{item.name}</option>)}
-                </select></label>)}
-                <p>选择 1–3 个国家，空位由系统补齐。{hasDuplicate && "请选择不同的国家。"}</p>
-              </div>}
-            </div>
+            <details className="product-extra" onInvalid={(event) => { event.currentTarget.open = true; }}>
+              <summary>补充价格、规格或自选国家</summary>
+              <div className="product-extra-fields">
+                <label>拟开发功能 <span className="field-aside">一行一项</span>
+                  <textarea placeholder="例如：防水" rows={2} maxLength={500} value={product.planned.join("\n")}
+                    onChange={(event) => onProduct({ ...product, planned: event.target.value.split("\n") }, "planned")} />
+                </label>
+                <div className="field-line money-line">
+                  <label>预计售价<input type="number" min="0" step="any" inputMode="decimal" placeholder="可稍后填写" value={product.price ?? ""}
+                    onChange={(event) => onProduct({ ...product, price: numberValue(event.target.value) }, "numbers")} /></label>
+                  <label>货品成本<input type="number" min="0" step="any" inputMode="decimal" placeholder="可稍后填写" value={product.cost ?? ""}
+                    onChange={(event) => onProduct({ ...product, cost: numberValue(event.target.value) }, "numbers")} /></label>
+                  <label>商品币种<input maxLength={3} minLength={3} pattern="[A-Z]{3}" required list="currency-codes" value={product.currency} aria-label="商品币种"
+                    onChange={(event) => onProduct({ ...product, currency: event.target.value.toUpperCase() }, "numbers")} /></label>
+                </div>
+                <div className="option-group"><span>可改动的部分</span><div className="chips">
+                  {changeOptions.map((option) => <label className="chip" key={option}>
+                    <input type="checkbox" checked={product.changes.includes(option)} onChange={(event) => onProduct({
+                      ...product, changes: event.target.checked ? [...product.changes, option] : product.changes.filter((change) => change !== option),
+                    }, "profile")} />{option}
+                  </label>)}
+                </div></div>
+                <div className="country-control">
+                  <button type="button" className="text-button" aria-expanded={countriesOpen} onClick={() => setCountriesOpen(!countriesOpen)}>自选国家 {countriesOpen ? "−" : "＋"}</button>
+                  {countriesOpen && <div className="country-fields">
+                    {[0, 1, 2].map((index) => <label key={index}>国家 {index + 1}<select value={countryDraft[index] ?? ""} onChange={(event) => setCountryDraft((current) => {
+                      const next = [current[0] ?? "", current[1] ?? "", current[2] ?? ""];
+                      next[index] = event.target.value;
+                      return next;
+                    })}>
+                      <option value="">自动推荐</option>
+                      {countryOptions.map((item) => <option value={item.code} key={item.code}>{item.name}</option>)}
+                    </select></label>)}
+                    <p>选择 1–3 个国家，空位由系统补齐。</p>
+                  </div>}
+                </div>
+              </div>
+            </details>
+            {hasDuplicate && <p className="notice notice-error" role="status">自选国家有重复，请展开补充资料并更换。</p>}
             <div className="form-actions">
-              <button disabled={hasDuplicate} type="submit" className="button button-primary">{busy === "propose" ? "正在推荐…" : "推荐市场"}</button>
+              <button disabled={hasDuplicate} type="submit" className="button button-primary">{busy === "propose" ? "正在寻找候选市场…" : "找候选市场"}</button>
               {error && <button type="button" className="button button-secondary" onClick={() => onPropose(countryDraft.filter(Boolean), true)}>继续使用离线数据</button>}
             </div>
           </fieldset>
@@ -126,7 +131,7 @@ export default function ProductStep(props: Props) {
           <h3>商品图片</h3>
           <Upload image={image} onImage={onImage} />
           <div className="sample-box">
-            <h3>用样例体验</h3>
+            <h3>可用样例</h3>
             {samples.map((sample) => <button type="button" key={sample.id} disabled={Boolean(busy)}
               aria-pressed={product.sampleId === sample.id} className="sample-card" onClick={() => { setCountryDraft([]); setCountriesOpen(false); onSample(sample); }}>
               <img src={sample.image} alt="" /><span><strong>{sample.label}</strong><small>{sample.description}</small></span>
@@ -137,7 +142,7 @@ export default function ProductStep(props: Props) {
       </div>
     </section>
     {proposal && <section className="work-panel proposal-panel" id="candidate-plan">
-      <div className="panel-heading"><div><h2>候选市场与追问</h2><p>确认本次比较范围，再查需求、价格和进入障碍。</p></div><span className={`badge mode-${proposal.mode}`}>{modeLabel[proposal.mode]}</span></div>
+      <div className="panel-heading"><div><h2 tabIndex={-1}>确认要比较的市场</h2><p>下方是本次候选市场。了解更多商品细节，也能帮你判断当地需求。</p></div><span className={`badge mode-${proposal.mode}`}>{modeLabel[proposal.mode]}</span></div>
       <div className="candidate-grid">
         {proposal.candidates.map((candidate) => <article className="candidate-card" key={candidate.country}>
           <h3>{candidate.name} <span>{candidate.country}</span></h3>
@@ -147,7 +152,7 @@ export default function ProductStep(props: Props) {
       </div>
       {proposal.questions.length > 0 && <>
         <h3 className="subheading">确认商品细节</h3>
-        <p className="field-note">可以直接跳过，留空会记为「未知」。</p>
+        <p className="field-note">知道就填，也可以直接继续。留空会记为「未知」。</p>
         <div className="questions">{proposal.questions.map((question) => <label key={question.id}>
           {question.text}<input value={product.answers[question.id] === "未知" ? "" : product.answers[question.id] ?? ""}
             placeholder={question.placeholder ?? "未知"} maxLength={180} disabled={Boolean(busy)}
@@ -155,7 +160,7 @@ export default function ProductStep(props: Props) {
         </label>)}</div>
       </>}
       {error && <p className="notice notice-error" role="alert">{error}</p>}
-      <button type="button" className="button button-primary" onClick={onResearch} disabled={Boolean(busy)}>{busy === "research" ? "正在查证…" : error ? "重试市场比较" : "查证并比较市场"}</button>
+      <button type="button" className="button button-primary" onClick={onResearch} disabled={Boolean(busy)}>{busy === "research" ? "正在比较市场…" : error ? "重试市场比较" : "查看市场比较"}</button>
     </section>}
   </>;
 }

@@ -17,6 +17,7 @@ type Detail = { type: "finding"; title: string; finding: Finding }
 
 interface Plan {
   step: Step;
+  started?: true;
   product: Product;
   image: string;
   proposal: Proposal | null;
@@ -30,9 +31,9 @@ interface Plan {
 const emptyProduct: Product = { name: "", use: "", benefits: [], planned: [], changes: [], price: null, cost: null, currency: "USD", answers: {} };
 const initialPlan: Plan = { step: 0, product: emptyProduct, image: "", proposal: null, analysis: null, countries: [], forceManual: false, country: "", creatives: {} };
 const steps = [
-  { name: "商品", hint: "填写资料" },
-  { name: "市场", hint: "比较与核算" },
-  { name: "适配与推广", hint: "制作当地语言广告" },
+  { name: "准备商品", hint: "填写名称和卖点" },
+  { name: "比较市场", hint: "看需求、报价和利润" },
+  { name: "制作广告", hint: "生成当地语言的试投素材" },
 ] as const;
 
 async function analyze<T>(request: AnalyzeRequest, signal: AbortSignal): Promise<T> {
@@ -91,28 +92,46 @@ export default function Workbench() {
   const pending = useRef<AbortController | null>(null);
   const uploadCount = useRef(0);
   const heading = useRef<HTMLDivElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  const focusNextStage = useRef(false);
 
   useEffect(() => {
     let alive = true;
-    loadPlan<Plan>().then((saved) => { if (alive && saved?.product && saved.creatives) setPlan(saved); })
+    loadPlan<Plan>().then((saved) => {
+      if (!alive || !saved?.product || !saved.creatives) return;
+      // Recover drafts written before the start screen was introduced.
+      const { product } = saved;
+      const hasDraft = saved.step > 0 || Boolean(saved.image || saved.proposal || saved.analysis || product.sampleId
+        || product.name || product.use || product.benefits.length || product.planned.length || product.changes.length
+        || product.price !== null || product.cost !== null || product.currency !== emptyProduct.currency
+        || Object.keys(product.answers).length);
+      setPlan({ ...saved, started: saved.started || (hasDraft ? true : undefined) });
+    })
       .catch(() => { if (alive) setStorageNotice("当前浏览器禁止保存方案。本次仍可使用工作台。"); })
       .finally(() => { if (alive) setReady(true); });
     return () => { alive = false; pending.current?.abort(); };
   }, []);
 
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || !plan.started) return;
     const timer = window.setTimeout(() => {
       savePlan(plan).catch(() => setStorageNotice("方案暂时无法保存到此浏览器。"));
     }, 160);
     return () => window.clearTimeout(timer);
   }, [plan, ready]);
 
-  const showAtTop = () => requestAnimationFrame(() => heading.current?.scrollIntoView({ behavior: "instant", block: "start" }));
+  useEffect(() => {
+    if (!ready || !focusNextStage.current) return;
+    focusNextStage.current = false;
+    stage.current?.querySelector<HTMLElement>("h2")?.focus({ preventScroll: true });
+    heading.current?.scrollIntoView({ behavior: "instant", block: "start" });
+  }, [plan.step, plan.started, ready]);
+
   const goTo = (step: Step) => {
+    if (step === plan.step) return;
+    focusNextStage.current = true;
     setPlan((current) => ({ ...current, step }));
     setError("");
-    showAtTop();
   };
   const begin = (phase: string) => {
     pending.current?.abort();
@@ -193,7 +212,7 @@ export default function Workbench() {
     uploadCount.current++;
     setUploadNotice("");
     setError("");
-    setPlan({ ...initialPlan, product: sample.product, image: sample.image });
+    setPlan({ ...initialPlan, started: true, product: sample.product, image: sample.image });
   };
 
   const propose = async (countries: string[] = [], forceManual = false) => {
@@ -207,7 +226,11 @@ export default function Workbench() {
       const proposal = await analyze<Proposal>({ product, countries, phase: "propose", forceManual }, controller.signal);
       if (!controller.signal.aborted) {
         setPlan((current) => ({ ...current, proposal, countries, forceManual, product, analysis: null, country: "", creatives: {} }));
-        requestAnimationFrame(() => document.getElementById("candidate-plan")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+        requestAnimationFrame(() => {
+          const panel = document.getElementById("candidate-plan");
+          panel?.querySelector("h2")?.focus({ preventScroll: true });
+          panel?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth", block: "start" });
+        });
       }
     } catch (err) {
       if (!controller.signal.aborted) setError((err as Error).message);
@@ -224,8 +247,8 @@ export default function Workbench() {
     try {
       const analysis = await analyze<Analysis>({ product, countries: plan.countries, proposal: plan.proposal, phase: "research", forceManual: plan.forceManual }, controller.signal);
       if (!controller.signal.aborted) {
+        focusNextStage.current = true;
         setPlan((current) => ({ ...current, step: 1, product, analysis, country: "", creatives: {} }));
-        showAtTop();
       }
     } catch (err) {
       if (!controller.signal.aborted) setError((err as Error).message);
@@ -271,12 +294,12 @@ export default function Workbench() {
   });
 
   const choose = (country: string) => {
+    focusNextStage.current = true;
     setPlan((current) => {
       const market = current.analysis?.markets.find((item) => item.candidate.country === country);
       if (!market) return current;
       return { ...current, step: 2, country, creatives: { ...current.creatives, [country]: current.creatives[country] ?? createCreativeSettings(current.product, market) } };
     });
-    showAtTop();
   };
 
   const market = plan.analysis?.markets.find((item) => item.candidate.country === plan.country);
@@ -294,47 +317,71 @@ export default function Workbench() {
   </div> : <p className="notice notice-info">待验证假设 · 暂无对应市场证据。</p>;
 
   return <>
+    <a className="skip-link" href="#main-content">跳到工作台内容</a>
     <header className="site-header"><div className="site-header-inner">
-      <div className="wordmark"><span className="brand-icon" aria-hidden>✳</span><span>择港</span></div>
+      <div className="wordmark"><img className="brand-icon" src="/brand-placeholder.png" width="37" height="37" alt="" /><span className="brand-name">择港</span></div>
       <span className="header-caption">出海试卖工作台</span>
-      <span className="header-event">知乎黑客松 S3 · AI × 出海</span>
       <form className="header-logout" method="post" action="/api/session/logout">
-        <button className="button button-secondary" type="submit">退出登录</button>
+        <button className="header-exit" type="submit">退出登录</button>
       </form>
     </div></header>
-    <main className="workbench">
-      <section className="hero" aria-labelledby="workbench-title">
-        <div className="hero-content"><p className="hero-kicker">跨境商品 · 市场验证</p><h1 id="workbench-title">择港</h1>
-          <p>找到首个试卖市场，算清每单利润，做出当地语言广告。</p></div>
-        <div className="hero-art" aria-hidden><div className="orb orb-outer" /><div className="orb orb-middle" /><div className="orb orb-inner" /><span className="orb-pin">✳</span><span className="orb-spark" /></div>
-      </section>
+    <main className="workbench" id="main-content" tabIndex={-1} aria-label="出海试卖工作台">
       <div ref={heading} className="step-anchor">
+        {plan.started && <h1 className="visually-hidden">出海试卖工作台</h1>}
         <nav className="step-tabs" aria-label="工作台步骤">
           {steps.map((step, index) => <button type="button" key={step.name}
             className={`step-tab ${plan.step === index ? "is-current" : ""} ${plan.step > index ? "is-past" : ""}`}
             aria-current={plan.step === index ? "step" : undefined}
             disabled={!ready || Boolean(busy) || (index === 1 && !plan.analysis) || (index === 2 && !market)}
             onClick={() => goTo(index as Step)}>
-            <span className="step-number">{plan.step > index ? "✓" : index + 1}</span>
+            <span className="step-number" aria-hidden="true">{plan.step > index ? "✓" : String(index + 1).padStart(2, "0")}</span>
             <span><strong>{step.name}</strong><small>{step.hint}</small></span>
           </button>)}
         </nav>
         {storageNotice && <p className="notice notice-info" role="status">{storageNotice}</p>}
         {uploadNotice && <p className="notice notice-error" role="alert">{uploadNotice}</p>}
-        {!ready && <section className="work-panel" aria-busy="true"><h2>正在打开工作台…</h2></section>}
-        {ready && plan.step === 0 && <ProductStep product={plan.product} image={plan.image} samples={samples} proposal={plan.proposal}
-          countries={plan.countries} busy={busy} error={error} onProduct={changeProduct} onSample={selectSample} onImage={changeImage} onPropose={propose} onResearch={research} />}
-        {ready && plan.step === 1 && plan.analysis && <MarketStep analysis={plan.analysis} onCosts={updateCosts} onAddEvidence={addEvidence}
-          onEvidence={showEvidence} onFinding={(title, finding) => setDetails([{ type: "finding", title, finding }])} onChoose={choose} onBack={() => goTo(0)} />}
-        {ready && plan.step === 2 && market && plan.analysis && <section className="work-panel">
-          <div className="panel-heading"><div><h2>适配与推广</h2><p>{plan.product.name} · {market.candidate.name}</p></div><span className={`badge mode-${plan.analysis.mode}`}>{modeLabel[plan.analysis.mode]}</span></div>
-          <CreativeStep key={plan.country} product={plan.product} market={market} image={plan.image} mode={plan.analysis.mode}
-            evidence={currentEvidence.filter((evidence) => evidence.country === plan.country)}
-            allowance={calculateAdAllowance(market.costs)} settings={plan.creatives[plan.country] ?? createCreativeSettings(plan.product, market)}
-            onSettingsChange={(settings) => setPlan((current) => ({ ...current, creatives: { ...current.creatives, [market.candidate.country]: settings } }))}
-            onShowEvidence={showEvidence} onShowProduct={(id, evidenceIds = []) => setDetails([{ type: "product", id, evidenceIds }])} />
+        {!ready && <p className="opening-workbench" role="status">正在打开工作台…</p>}
+        {ready && !plan.started && <section className="start-screen" aria-labelledby="workbench-title">
+          <div className="start-content">
+            <h1 id="workbench-title">你的商品<br />适合在哪试卖？</h1>
+            <p className="start-summary">看当地需求、报价和每单利润，再制作当地语言广告。</p>
+            <div className="start-actions">
+              <div className="start-action">
+                <button type="button" className="button button-primary" aria-describedby="sample-start-hint" onClick={() => {
+                  focusNextStage.current = true;
+                  selectSample(samples[0]);
+                }}><span className="start-play" aria-hidden="true" />试用样例</button>
+                <p id="sample-start-hint">用便携风扇走一遍流程</p>
+              </div>
+              <div className="start-action">
+                <button type="button" className="button button-secondary" aria-describedby="product-start-hint" onClick={() => {
+                  focusNextStage.current = true;
+                  setPlan((current) => ({ ...current, started: true }));
+                }}><span className="start-plus" aria-hidden="true">＋</span>输入自己的商品</button>
+                <p id="product-start-hint">先填名称，其他信息可稍后补</p>
+              </div>
+            </div>
+          </div>
+          <figure className="start-visual">
+            <img src={samples[0].image} width="1080" height="1080" alt="" fetchPriority="high" />
+            <figcaption>样例商品<span>{samples[0].label}</span></figcaption>
+          </figure>
         </section>}
-        {ready && plan.step === 2 && <button type="button" className="button button-secondary" onClick={() => goTo(1)}>返回市场比较</button>}
+        {ready && plan.started && <div className="step-content" key={plan.step} ref={stage}>
+          {plan.step === 0 && <ProductStep product={plan.product} image={plan.image} samples={samples} proposal={plan.proposal}
+            countries={plan.countries} busy={busy} error={error} onProduct={changeProduct} onSample={selectSample} onImage={changeImage} onPropose={propose} onResearch={research} />}
+          {plan.step === 1 && plan.analysis && <MarketStep analysis={plan.analysis} initialCountry={plan.country} onCosts={updateCosts} onAddEvidence={addEvidence}
+            onEvidence={showEvidence} onFinding={(title, finding) => setDetails([{ type: "finding", title, finding }])} onChoose={choose} onBack={() => goTo(0)} />}
+          {plan.step === 2 && market && plan.analysis && <section className="work-panel">
+            <div className="panel-heading"><div><h2 tabIndex={-1}>制作当地语言广告</h2><p>{plan.product.name} · {market.candidate.name}</p></div><span className={`badge mode-${plan.analysis.mode}`}>{modeLabel[plan.analysis.mode]}</span></div>
+            <CreativeStep key={plan.country} product={plan.product} market={market} image={plan.image} mode={plan.analysis.mode}
+              evidence={currentEvidence.filter((evidence) => evidence.country === plan.country)}
+              allowance={calculateAdAllowance(market.costs)} settings={plan.creatives[plan.country] ?? createCreativeSettings(plan.product, market)}
+              onSettingsChange={(settings) => setPlan((current) => ({ ...current, creatives: { ...current.creatives, [market.candidate.country]: settings } }))}
+              onShowEvidence={showEvidence} onShowProduct={(id, evidenceIds = []) => setDetails([{ type: "product", id, evidenceIds }])} />
+          </section>}
+          {plan.step === 2 && <button type="button" className="button button-secondary step-back" onClick={() => goTo(1)}>返回比较市场</button>}
+        </div>}
       </div>
     </main>
     <footer className="site-footer"><strong>择港</strong><span>最近一次方案保存在当前浏览器。</span></footer>
