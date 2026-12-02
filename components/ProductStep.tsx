@@ -1,7 +1,7 @@
 "use client";
 /* eslint-disable @next/next/no-img-element */
 
-import { useId, useState, type ChangeEvent, type DragEvent, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from "react";
 import { countryOptions, modeLabel, numberValue } from "@/lib/format";
 import type { Product, Proposal, Sample } from "@/lib/types";
 
@@ -70,7 +70,9 @@ export default function ProductStep(props: Props) {
   const [countryDraft, setCountryDraft] = useState<string[]>(countries);
   const [countryEdit, setCountryEdit] = useState<{ proposal: Proposal; countries: string[] } | null>(null);
   const countryEditorId = useId();
+  const countryEditor = useRef<HTMLFieldSetElement>(null);
   const editor = countryEdit?.proposal === proposal ? countryEdit : null;
+  const isEditing = Boolean(editor);
   const editedCountries = editor?.countries.filter(Boolean) ?? [];
   const editorHasDuplicate = new Set(editedCountries).size !== editedCountries.length;
   const requestedCountries = countryDraft.filter(Boolean);
@@ -83,6 +85,9 @@ export default function ProductStep(props: Props) {
     setCountryDraft(editedCountries);
     onPropose(editedCountries, forceManual);
   };
+  useEffect(() => {
+    if (isEditing) countryEditor.current?.focus({ preventScroll: true });
+  }, [isEditing]);
 
   return <>
     <section className="work-panel">
@@ -158,26 +163,31 @@ export default function ProductStep(props: Props) {
       </div>
     </section>
     {proposal && <section className="work-panel proposal-panel" id="candidate-plan" aria-busy={busy === "research"}>
-      <div className="panel-heading"><div><h2 tabIndex={-1}>确认要比较的市场</h2><p>默认比较下方全部 {proposal.candidates.length} 个候选市场。只想比较其中几个，点「更改比较国家」，把其余国家设为「未选择」。</p></div>{proposal.mode !== "manual" && <span className={`badge mode-${proposal.mode}`}>{modeLabel[proposal.mode]}</span>}</div>
-      <div className="form-actions proposal-actions">
-        <button type="button" className="button button-primary" onClick={() => onResearch()} disabled={Boolean(busy) || Boolean(editor)}>{busy === "research" ? "正在比较市场…" : error?.phase === "research" ? "重试市场比较" : "查看市场比较"}</button>
-        <button type="button" className="button button-secondary" disabled={Boolean(busy)} aria-expanded={Boolean(editor)} aria-controls={countryEditorId}
-          onClick={() => setCountryEdit(editor ? null : { proposal, countries: proposal.candidates.map(({ country }) => country) })}>
-          {editor ? "取消更改" : "更改比较国家"}
-        </button>
+      <div className="panel-heading">
+        <div><h2 tabIndex={-1}>确认要比较的市场</h2>
+          <p>{isEditing ? "把不想比较的国家设为「未选择」，然后点「更新候选市场」。" : `默认比较下方全部 ${proposal.candidates.length} 个候选市场。只想比较其中几个，可点「更改比较国家」。`}</p>
+        </div>
+        {proposal.mode !== "manual" && <span className={`badge mode-${proposal.mode}`}>{modeLabel[proposal.mode]}</span>}
       </div>
       <div id={countryEditorId} hidden={!editor}>
-        {editor && <fieldset className="form-fields proposal-country-editor" disabled={Boolean(busy)}>
+        {editor && <fieldset ref={countryEditor} tabIndex={-1} className="form-fields proposal-country-editor" disabled={Boolean(busy)}>
           <legend className="visually-hidden">更改比较国家</legend>
           <CountryFields countries={editor.countries} onChange={(countries) => setCountryEdit({ proposal, countries })} />
           {editorHasDuplicate && <p className="notice notice-error" role="status">请选不同的国家。</p>}
-          <div className="form-actions">
-            <button type="button" className="button button-primary" disabled={editorHasDuplicate}
-              onClick={() => updateCandidates()}>{busy === "propose" ? "正在更新候选市场…" : "更新候选市场"}</button>
-            {error?.phase === "propose" && <button type="button" className="button button-secondary" disabled={editorHasDuplicate}
-              onClick={() => updateCandidates(true)}>继续使用离线数据</button>}
-          </div>
         </fieldset>}
+      </div>
+      <div className="form-actions proposal-actions">
+        {isEditing
+          ? <button type="button" className="button button-primary" disabled={Boolean(busy) || editorHasDuplicate}
+              onClick={() => updateCandidates()}>{busy === "propose" ? "正在更新候选市场…" : "更新候选市场"}</button>
+          : <button type="button" className="button button-primary" disabled={Boolean(busy)}
+              onClick={() => onResearch()}>{busy === "research" ? "正在比较市场…" : error?.phase === "research" ? "重试市场比较" : "查看市场比较"}</button>}
+        <button type="button" className="button button-secondary" disabled={Boolean(busy)} aria-expanded={isEditing} aria-controls={countryEditorId}
+          onClick={() => setCountryEdit(editor ? null : { proposal, countries: proposal.candidates.map(({ country }) => country) })}>
+          {isEditing ? "取消更改" : "更改比较国家"}
+        </button>
+        {isEditing && error?.phase === "propose" && <button type="button" className="button button-secondary" disabled={Boolean(busy) || editorHasDuplicate}
+          onClick={() => updateCandidates(true)}>继续使用离线数据</button>}
       </div>
       {error && (error.phase === "research" || editor) && <div className="notice notice-error" role="alert">
         <p>{error.message}</p>
