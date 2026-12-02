@@ -291,8 +291,9 @@ h2[tabindex="-1"]:focus { outline: none; }
 .recommendation h3 { margin: 2px 0 4px; font-size: 1.24rem; }
 .recommendation p { line-height: 1.55; }
 .recommendation-content { min-width: 0; flex: 1; }
-.recommendation-changes { display: grid; gap: 4px; margin-top: 12px; padding: 10px 13px; border-radius: 10px; background: #fff9; font-size: .91rem; }
-.recommendation-changes h4 { color: #493573; }
+.recommendation-changes { margin-top: 6px; border-radius: 10px; font-size: .91rem; }
+.recommendation-changes > summary { display: list-item; padding-block: 11px; color: #493573; cursor: pointer; font-weight: 680; }
+.recommendation-changes > div { display: grid; gap: 4px; padding: 10px 13px; border-radius: 10px; background: #fff9; }
 .quote-update { margin-top: 10px; border-left: 3px solid #537932; border-radius: 4px; padding: 8px 11px; color: #31561c; background: #f0f8e7; font-size: .9rem; }
 .market-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: start; }
 .market-count-1 { grid-template-columns: minmax(0, 1fr); }
