@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import ProductStep from "./ProductStep";
 import brand from "@/lib/brand.json";
-import MarketStep, { evidenceModeLabel, shippingSummary } from "./MarketStep";
+import MarketStep, { evidenceModeLabel, shippingSummary, type EvidenceSaveStatus } from "./MarketStep";
 import CreativeStep, { createCreativeSettings, type CreativeSettings } from "./CreativeStep";
 import { samples } from "@/lib/demo";
 import { amount, externalUrl, isZhihuCommunity, modeLabel, searchSourceLabel } from "@/lib/format";
@@ -93,8 +93,12 @@ export default function Workbench() {
   const [error, setError] = useState<{ phase: "propose" | "research"; message: string } | null>(null);
   const [uploadNotice, setUploadNotice] = useState("");
   const [storageNotice, setStorageNotice] = useState("");
+  const [evidenceSave, setEvidenceSave] = useState<EvidenceSaveStatus | null>(null);
   const [details, setDetails] = useState<Detail[]>([]);
   const pending = useRef<AbortController | null>(null);
+  const savingEvidence = useRef(false);
+  const autosaveTimer = useRef<number | undefined>(undefined);
+  const lastSavedDraft = useRef<{ plan: Plan; previousPlan: Plan | null } | null>(null);
   const uploadCount = useRef(0);
   const heading = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
@@ -120,12 +124,42 @@ export default function Workbench() {
   }, []);
 
   useEffect(() => {
-    if (!ready || !plan.started) return;
+    if (!ready || !plan.started || evidenceSave?.state === "saving") return;
+    if (lastSavedDraft.current?.plan === plan && lastSavedDraft.current.previousPlan === previousPlan) return;
     const timer = window.setTimeout(() => {
-      savePlan({ ...plan, previousPlan }).catch(() => setStorageNotice("方案暂时无法保存到此浏览器。"));
+      if (savingEvidence.current) return;
+      savePlan({ ...plan, previousPlan }).then(() => {
+        lastSavedDraft.current = { plan, previousPlan };
+        setStorageNotice("");
+        if (evidenceSave?.state === "session") setEvidenceSave((current) =>
+          current === evidenceSave ? { ...current, state: "saved" } : current);
+      }).catch(() => setStorageNotice("方案暂时无法保存到此浏览器。"));
     }, 160);
+    autosaveTimer.current = timer;
     return () => window.clearTimeout(timer);
-  }, [plan, previousPlan, ready]);
+  }, [plan, previousPlan, ready, evidenceSave]);
+
+  const saveEvidence = async (country: string, update: (current: Plan) => Plan) => {
+    if (savingEvidence.current) return false;
+    const next = update(plan);
+    if (next === plan) return false;
+    savingEvidence.current = true;
+    window.clearTimeout(autosaveTimer.current);
+    setEvidenceSave({ country, state: "saving" });
+    let state: EvidenceSaveStatus["state"] = "saved";
+    try {
+      await savePlan({ ...next, previousPlan }, { durability: "strict" });
+      lastSavedDraft.current = { plan: next, previousPlan };
+      setStorageNotice("");
+    } catch {
+      state = "session";
+    }
+    // Apply to the latest draft so inputs and image reads completed during the write are retained.
+    setPlan((current) => current === plan ? next : update(current));
+    savingEvidence.current = false;
+    setEvidenceSave({ country, state });
+    return true;
+  };
 
   useEffect(() => {
     if (!ready || !focusNextStage.current) return;
@@ -135,7 +169,7 @@ export default function Workbench() {
   }, [plan.step, plan.started, ready]);
 
   const goTo = (step: Step) => {
-    if (step === plan.step) return;
+    if (step === plan.step || savingEvidence.current) return;
     focusNextStage.current = true;
     setPlan((current) => ({ ...current, step }));
     setError(null);
@@ -226,14 +260,17 @@ export default function Workbench() {
     uploadCount.current++;
     setUploadNotice("");
     setError(null);
+    setEvidenceSave(null);
     setPlan({ ...initialPlan, started: true, product: sample.product, image: sample.image });
   };
 
   const newProduct = () => {
+    if (savingEvidence.current) return;
     pending.current?.abort();
     uploadCount.current++;
     setUploadNotice("");
     setError(null);
+    setEvidenceSave(null);
     setDetails([]);
     setPreviousPlan(plan);
     setPlan({ ...initialPlan, started: true, countries: plan.countries });
@@ -241,11 +278,13 @@ export default function Workbench() {
   };
 
   const restorePrevious = () => {
+    if (savingEvidence.current) return;
     if (!previousPlan) return;
     pending.current?.abort();
     uploadCount.current++;
     setUploadNotice("");
     setError(null);
+    setEvidenceSave(null);
     setDetails([]);
     setPreviousPlan(plan);
     focusNextStage.current = true;
@@ -285,6 +324,7 @@ export default function Workbench() {
       const analysis = await analyze<Analysis>({ product, countries: plan.countries, proposal: plan.proposal, phase: "research", forceManual }, controller.signal);
       if (!controller.signal.aborted) {
         focusNextStage.current = true;
+        setEvidenceSave(null);
         setPlan((current) => ({ ...current, step: 1, product, analysis, forceManual, country: "", creatives: {}, actualAdCosts: {} }));
       }
     } catch (err) {
@@ -315,7 +355,7 @@ export default function Workbench() {
     });
   };
 
-  const addEvidence = (evidence: Evidence) => setPlan((current) => {
+  const addEvidence = (evidence: Evidence) => saveEvidence(evidence.country, (current) => {
     if (!current.analysis) return current;
     const markets = current.analysis.markets.map((market) => {
       if (market.candidate.country !== evidence.country || evidence.kind === "price") return market;
@@ -334,7 +374,7 @@ export default function Workbench() {
     return { ...current, creatives, analysis: { ...current.analysis, markets, evidence: [...current.analysis.evidence, evidence] } };
   });
 
-  const updateQuotes = (country: string, quotes: Evidence[]) => setPlan((current) => {
+  const updateQuotes = (country: string, quotes: Evidence[]) => saveEvidence(country, (current) => {
     if (!current.analysis) return current;
     const updates = new Map(quotes.map(({ id, price }) => [id, price]));
     const evidence = current.analysis.evidence.map((item) => {
@@ -345,6 +385,7 @@ export default function Workbench() {
   });
 
   const choose = (country: string) => {
+    if (savingEvidence.current) return;
     focusNextStage.current = true;
     setPlan((current) => {
       const market = current.analysis?.markets.find((item) => item.candidate.country === country);
@@ -387,7 +428,7 @@ export default function Workbench() {
           {steps.map((step, index) => <button type="button" key={step.name}
             className={`step-tab ${plan.step === index ? "is-current" : ""} ${plan.step > index ? "is-past" : ""}`}
             aria-current={plan.step === index ? "step" : undefined}
-            disabled={!ready || Boolean(busy) || (index === 1 && !plan.analysis) || (index === 2 && !market)}
+            disabled={!ready || Boolean(busy) || evidenceSave?.state === "saving" || (index === 1 && !plan.analysis) || (index === 2 && !market)}
             onClick={() => goTo(index as Step)}>
             <span className="step-number" aria-hidden="true">{plan.step > index ? "✓" : String(index + 1).padStart(2, "0")}</span>
             <span><strong>{step.name}</strong><small>{step.hint}</small></span>
@@ -395,7 +436,7 @@ export default function Workbench() {
         </nav>
         {storageNotice && <p className="notice notice-info" role="status">{storageNotice}</p>}
         {uploadNotice && <p className="notice notice-error" role="alert">{uploadNotice}</p>}
-        {ready && previousPlan && <button type="button" className="button button-secondary previous-product" disabled={Boolean(busy)} onClick={restorePrevious}>切换到「{previousPlan.product.name.trim() || "未命名商品"}」</button>}
+        {ready && previousPlan && <button type="button" className="button button-secondary previous-product" disabled={Boolean(busy) || evidenceSave?.state === "saving"} onClick={restorePrevious}>切换到「{previousPlan.product.name.trim() || "未命名商品"}」</button>}
         {!ready && <p className="opening-workbench" role="status">正在打开工作台…</p>}
         {ready && !plan.started && <section className="start-screen" aria-labelledby="workbench-title">
           <div className="start-content">
@@ -428,7 +469,7 @@ export default function Workbench() {
             countries={plan.countries} busy={busy} error={error} onProduct={changeProduct} onSample={selectSample} onImage={changeImage} onPropose={propose} onResearch={research} />}
           {plan.step === 1 && plan.analysis && <MarketStep analysis={plan.analysis} productName={plan.product.name} onNewProduct={newProduct} initialCountry={plan.country} actualAdCosts={plan.actualAdCosts ?? {}}
             onActualAdCost={(country, actual) => setPlan((current) => ({ ...current, actualAdCosts: { ...current.actualAdCosts, [country]: actual } }))}
-            onCosts={updateCosts} onAddEvidence={addEvidence} onUpdateQuotes={updateQuotes}
+            onCosts={updateCosts} onAddEvidence={addEvidence} onUpdateQuotes={updateQuotes} evidenceSave={evidenceSave}
             onEvidence={showEvidence} onFinding={(title, finding) => setDetails([{ type: "finding", title, finding }])} onChoose={choose} onBack={() => goTo(0)} />}
           {plan.step === 2 && market && plan.analysis && <section className="work-panel">
             <div className="panel-heading"><div><h2 tabIndex={-1}>制作当地语言广告</h2><p>{plan.product.name} · {market.candidate.name}</p></div><span className={`badge mode-${plan.analysis.mode}`}>{modeLabel[plan.analysis.mode]}</span></div>

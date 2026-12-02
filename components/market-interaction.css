@@ -227,6 +227,29 @@
   margin-top: 0;
 }
 
+.evidence-form-fields {
+  min-width: 0;
+  border: 0;
+}
+
+.evidence-save-status {
+  margin-top: 5px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  color: var(--market-accent-text);
+  background: #e8e5ff;
+}
+
+.evidence-save-status[data-state="saved"] {
+  color: #245239;
+  background: #e4f4e9;
+}
+
+.evidence-save-status[data-state="session"] {
+  color: #664712;
+  background: #fff8df;
+}
+
 .quote-exchange-form button, .quote-edit-button, .quote-remove-rate {
   justify-self: start;
 }

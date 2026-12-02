@@ -155,9 +155,9 @@ function EvidenceList({ items, marketName, onEvidence, renderQuote }: {
   })}</ul>;
 }
 
-function ManualEvidenceForm({ country, marketName, currency, imported, existing, onSave, onClose }: {
+function ManualEvidenceForm({ country, marketName, currency, imported, existing, saving, onSave, onClose }: {
   country: string; marketName: string; currency: string; imported?: ZhihuResult; existing?: Evidence & { price: EvidencePrice };
-  onSave: (item: Evidence) => void; onClose: () => void;
+  saving: boolean; onSave: (item: Evidence) => Promise<boolean>; onClose: () => void;
 }) {
   const previousPrice = existing?.price;
   const [kind, setKind] = useState<Evidence["kind"]>(existing ? "price" : "demand");
@@ -168,8 +168,9 @@ function ManualEvidenceForm({ country, marketName, currency, imported, existing,
   useEffect(() => {
     if (imported) productField.current?.focus();
   }, [imported]);
-  const submit = (event: FormEvent<HTMLFormElement>) => {
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (saving) return;
     const form = new FormData(event.currentTarget);
     const read = (key: string) => String(form.get(key) ?? "").trim();
     const url = existing?.url ?? externalUrl(read("url"));
@@ -198,14 +199,15 @@ function ManualEvidenceForm({ country, marketName, currency, imported, existing,
       ...(previousPrice?.shippingUrl ? { shippingUrl: previousPrice.shippingUrl } : {}),
       ...(savedFx ? { fx: savedFx } : {}),
     } : undefined;
-    onSave(existing ? { ...existing, price } : {
+    setError("");
+    const applied = await onSave(existing ? { ...existing, price } : {
       id: `U-${crypto.randomUUID().slice(0, 7)}`, country, product: read("product"), title: read("title"),
       quote, url, date: read("date"), mode: "manual", kind,
       ...(source ? { source } : {}), price,
     });
-    onClose();
+    if (applied) onClose();
   };
-  return <form className="manual-form" onSubmit={submit}>
+  return <form onSubmit={submit} aria-busy={saving}><fieldset className="manual-form evidence-form-fields" disabled={saving}>
     <h4>{existing ? "修改已保存的报价" : "添加市场证据"}</h4>
     {imported && <p className="field-note">请核对原网页和适用市场。保存后的证据标记为用户填报。</p>}
     {!existing && <>
@@ -231,9 +233,20 @@ function ManualEvidenceForm({ country, marketName, currency, imported, existing,
     </>}
     {imported && <label className="zhihu-review"><input type="checkbox" name="reviewedMarket" required />我已核验此来源适用于{marketName}</label>}
     {error && <p className="notice notice-error" role="alert">{error}</p>}
-    <div className="form-actions"><button className="button button-primary">{existing ? "保存报价并重算" : "保存证据"}</button><button className="button button-secondary" type="button" onClick={onClose}>取消</button></div>
-  </form>;
+    <div className="form-actions"><button className="button button-primary">{saving ? "正在保存…" : existing ? "保存报价并重算" : "保存证据"}</button><button className="button button-secondary" type="button" onClick={onClose}>取消</button></div>
+  </fieldset></form>;
 }
+
+export interface EvidenceSaveStatus {
+  country: string;
+  state: "saving" | "saved" | "session";
+}
+
+const evidenceSaveMessage = {
+  saving: "正在保存到此浏览器…",
+  saved: "已保存到此浏览器，市场比较已更新。",
+  session: "已更新本次比较。浏览器保存失败，刷新后可能丢失。",
+};
 
 interface Props {
   analysis: Analysis;
@@ -243,15 +256,16 @@ interface Props {
   actualAdCosts: Record<string, number | null>;
   onActualAdCost: (country: string, actual: number | null) => void;
   onCosts: (country: string, patch: Partial<Costs>, checkoutPrice?: number | null) => void;
-  onAddEvidence: (evidence: Evidence) => void;
-  onUpdateQuotes: (country: string, quotes: Evidence[]) => void;
+  onAddEvidence: (evidence: Evidence) => Promise<boolean>;
+  onUpdateQuotes: (country: string, quotes: Evidence[]) => Promise<boolean>;
+  evidenceSave: EvidenceSaveStatus | null;
   onEvidence: (id: string) => void;
   onFinding: (title: string, finding: Finding) => void;
   onChoose: (country: string) => void;
   onBack: () => void;
 }
 
-type MarketResultProps = Pick<Props, "onCosts" | "onAddEvidence" | "onUpdateQuotes" | "onEvidence" | "onFinding" | "onChoose"> & {
+type MarketResultProps = Pick<Props, "onCosts" | "onAddEvidence" | "onUpdateQuotes" | "evidenceSave" | "onEvidence" | "onFinding" | "onChoose"> & {
   assessment: ReturnType<typeof compareMarkets>["assessments"][number];
   evidence: Evidence[];
   selected: boolean;
@@ -260,7 +274,7 @@ type MarketResultProps = Pick<Props, "onCosts" | "onAddEvidence" | "onUpdateQuot
   onActual: (actual: number | null) => void;
 };
 
-function MarketResult({ assessment, evidence, selected, recommendation, actual, onActual, onCosts, onAddEvidence, onUpdateQuotes, onEvidence, onFinding, onChoose }: MarketResultProps) {
+function MarketResult({ assessment, evidence, selected, recommendation, actual, onActual, onCosts, onAddEvidence, onUpdateQuotes, evidenceSave, onEvidence, onFinding, onChoose }: MarketResultProps) {
   const [evidenceForm, setEvidenceForm] = useState<{ imported?: ZhihuResult } | null>(null);
   const [editingQuote, setEditingQuote] = useState<string | null>(null);
   const [showSearch, setShowSearch] = useState(false);
@@ -268,6 +282,8 @@ function MarketResult({ assessment, evidence, selected, recommendation, actual, 
   const priceHeading = useRef<HTMLHeadingElement>(null);
   const { market, prices, sampleCount, hasDemand, priceLow, priceHigh, allowance, verdict } = assessment;
   const { candidate, costs } = market;
+  const saving = evidenceSave?.state === "saving";
+  const saveState = evidenceSave?.country === candidate.country ? evidenceSave.state : null;
   const localEvidence = evidence.filter((item) => item.country === candidate.country);
   const demandSources = localEvidence.filter((item) => item.kind === "demand" && !isZhihuCommunity(item));
   const communitySources = localEvidence.filter(isZhihuCommunity);
@@ -303,10 +319,13 @@ function MarketResult({ assessment, evidence, selected, recommendation, actual, 
   if (market.checkoutPrice === null) missing.add("填写预计买家含运到手价");
   const incompleteCosts = costsFields.filter(([field]) => costs[field] === null).map(([, label]) => label);
   if (incompleteCosts.length) missing.add(`待填写${incompleteCosts.join("、")}`);
-  const saveQuotes = (quotes: Evidence[]) => {
-    onUpdateQuotes(candidate.country, quotes);
-    setEditingQuote(null);
-    priceHeading.current?.focus();
+  const saveQuotes = async (quotes: Evidence[]) => {
+    const applied = await onUpdateQuotes(candidate.country, quotes);
+    if (applied) {
+      setEditingQuote(null);
+      priceHeading.current?.focus();
+    }
+    return applied;
   };
 
   return <article className="market-result-panel" hidden={!selected} aria-label={candidate.name}>
@@ -324,9 +343,11 @@ function MarketResult({ assessment, evidence, selected, recommendation, actual, 
         <div className="market-quote-overview" role="status" aria-atomic="true">
           <strong className="market-insight-price" data-empty={!sampleCount || undefined}>{summary}</strong>
           <p className="field-note">可比商品 {sampleCount} 种 · 采集报价 {prices.length} 条</p>
+          {saveState && <p className="evidence-save-status" data-testid="evidence-save-status"
+            data-state={saveState}>{evidenceSaveMessage[saveState]}</p>}
         </div>
         {[...missingRates].map(([currency, quotes]) => <QuoteExchangeEntry key={`${currency}-${costs.currency}`}
-          fromCurrency={currency} toCurrency={costs.currency} quotes={quotes} onSave={saveQuotes} />)}
+          fromCurrency={currency} toCurrency={costs.currency} quotes={quotes} saving={saving} onSave={saveQuotes} />)}
         {missingShipping > 0 && <p className="quote-exclusion">{missingShipping} 条报价的运费待核对，暂未计入比较。</p>}
         {invalidPrice > 0 && <p className="quote-exclusion">{invalidPrice} 条报价金额待核对，暂未计入比较。</p>}
         {prices.length === 0 && <p className="field-note">补充一条当地商品的含运报价后可比较。</p>}
@@ -341,11 +362,11 @@ function MarketResult({ assessment, evidence, selected, recommendation, actual, 
             return <>
               {priced.value !== null && price.currency.toUpperCase() !== costs.currency.toUpperCase() && price.fx &&
                 <p className="field-note">含运价折合 <strong>{amount(priced.value, costs.currency)}</strong> · 汇率日期 <time dateTime={price.fx.date}>{price.fx.date}</time>{price.fx.source === "manual" && " · 汇率为用户填报"}</p>}
-              {editable && <button className="text-button quote-edit-button" type="button" aria-expanded={editing}
+              {editable && <button className="text-button quote-edit-button" type="button" aria-expanded={editing} disabled={saving}
                 aria-controls={editing ? `quote-editor-${item.id}` : undefined} aria-label={`编辑报价 ${item.title}`}
                 onClick={() => setEditingQuote(editing ? null : item.id)}>编辑报价</button>}
               {editing && <div id={`quote-editor-${item.id}`}><ManualEvidenceForm key={`${item.id}-${costs.currency}`} country={candidate.country}
-                marketName={candidate.name} currency={costs.currency} existing={item} onSave={(saved) => saveQuotes([saved])}
+                marketName={candidate.name} currency={costs.currency} existing={item} saving={saving} onSave={(saved) => saveQuotes([saved])}
                 onClose={() => setEditingQuote(null)} /></div>}
             </>;
           }} />
@@ -362,7 +383,7 @@ function MarketResult({ assessment, evidence, selected, recommendation, actual, 
     {selected && recommendation}
     <div className="market-next">
       <AdBudget market={market} allowance={allowance} actual={actual} onActual={onActual} />
-      <button className="button button-primary" type="button" onClick={() => onChoose(candidate.country)}>为{candidate.name}制作广告</button>
+      <button className="button button-primary" type="button" disabled={saving} onClick={() => onChoose(candidate.country)}>为{candidate.name}制作广告</button>
     </div>
     <div className="market-result-details">
       <div className="market-result-context">
@@ -396,45 +417,54 @@ function MarketResult({ assessment, evidence, selected, recommendation, actual, 
         {missing.size > 0 && <div className="market-field market-missing"><h4>待补数据</h4><ul>{[...missing].map((item) => <li key={item}>{item}</li>)}</ul></div>}
         <div className="market-actions">
           <button className="text-button" type="button" aria-expanded={showSearch} aria-controls={`zhihu-search-${candidate.country}`} onClick={() => setShowSearch(!showSearch)}>在知乎找线索</button>
-          <button className="text-button" type="button" aria-expanded={Boolean(evidenceForm)} onClick={() => setEvidenceForm(evidenceForm ? null : {})}>手动补充证据</button>
+          <button className="text-button" type="button" aria-expanded={Boolean(evidenceForm)} disabled={saving} onClick={() => setEvidenceForm(evidenceForm ? null : {})}>手动补充证据</button>
         </div>
         {showSearch && <ZhihuSearch candidate={candidate} onSelect={(imported) => {
           setEvidenceForm({ imported });
           setImportNumber((number) => number + 1);
         }} />}
         {evidenceForm && <ManualEvidenceForm key={importNumber} country={candidate.country} marketName={candidate.name}
-          imported={evidenceForm.imported} currency={costs.currency} onSave={onAddEvidence} onClose={() => setEvidenceForm(null)} />}
+          imported={evidenceForm.imported} currency={costs.currency} saving={saving} onSave={async (item) => {
+            const applied = await onAddEvidence(item);
+            if (applied) priceHeading.current?.focus();
+            return applied;
+          }} onClose={() => setEvidenceForm(null)} />}
       </div>
     </div>
   </article>;
 }
 
-export default function MarketStep({ analysis, productName, onNewProduct, initialCountry, actualAdCosts, onActualAdCost, onCosts, onAddEvidence, onUpdateQuotes, onEvidence, onFinding, onChoose, onBack }: Props) {
+export default function MarketStep({ analysis, productName, onNewProduct, initialCountry, actualAdCosts, onActualAdCost, onCosts, onAddEvidence, onUpdateQuotes, evidenceSave, onEvidence, onFinding, onChoose, onBack }: Props) {
   const { markets, evidence } = analysis;
   const comparison = compareMarkets(analysis);
   const analysisModeLabel = analysis.mode === "manual" && evidence.some(({ source }) => source === "public-snapshot")
     ? searchSourceLabel["public-snapshot"] : modeLabel[analysis.mode];
   const preferred = comparison.preferred?.market;
   const [quoteUpdate, setQuoteUpdate] = useState("");
+  const costsRevision = useRef(0);
   const updateCosts: Props["onCosts"] = (country, patch, checkoutPrice) => {
+    costsRevision.current++;
     setQuoteUpdate("");
     onCosts(country, patch, checkoutPrice);
   };
-  const updateQuotes: Props["onUpdateQuotes"] = (country, quotes) => {
-    setQuoteUpdate("");
-    onUpdateQuotes(country, quotes);
+  const updateQuotes: Props["onUpdateQuotes"] = async (country, quotes) => {
+    const applied = await onUpdateQuotes(country, quotes);
+    if (applied) setQuoteUpdate("");
+    return applied;
   };
 
-  const addEvidence = (item: Evidence) => {
-    onAddEvidence(item);
+  const addEvidence = async (item: Evidence) => {
+    const revision = costsRevision.current;
+    if (!await onAddEvidence(item)) return false;
+    if (costsRevision.current !== revision) return true;
     if (item.kind !== "price") {
       setQuoteUpdate("");
-      return;
+      return true;
     }
     const next = compareMarkets({ ...analysis, evidence: [...evidence, item] });
     const prevMarket = comparison.assessments.find(({ market }) => market.candidate.country === item.country);
     const nextMarket = next.assessments.find(({ market }) => market.candidate.country === item.country);
-    if (!prevMarket || !nextMarket) return;
+    if (!prevMarket || !nextMarket) return true;
     const { name } = nextMarket.market.candidate;
     const coverage = nextMarket.sampleCount > prevMarket.sampleCount
       ? `${name}的可比价格样本增至 ${nextMarket.sampleCount} 个。`
@@ -447,6 +477,7 @@ export default function MarketStep({ analysis, productName, onNewProduct, initia
       if (after && next.basis === "ad-allowance") outcome = `首选仍为${after.name}，每单可留给广告的钱更多。`;
     }
     setQuoteUpdate(coverage + outcome);
+    return true;
   };
 
   const [selectedCountry, setSelectedCountry] = useState(() => initialCountry || preferred?.candidate.country || markets[0]?.candidate.country);
@@ -459,7 +490,7 @@ export default function MarketStep({ analysis, productName, onNewProduct, initia
         <span className={`badge mode-${analysis.mode}`}>{analysisModeLabel}</span>
       </div>
       {activeMarket ? <>
-        <fieldset className="market-picker">
+        <fieldset className="market-picker" disabled={evidenceSave?.state === "saving"}>
           <legend className="visually-hidden">选择要比较的市场</legend>
           <div className="market-options">
             {markets.map(({ candidate }) => <label className="market-option" key={candidate.country}>
@@ -483,13 +514,13 @@ export default function MarketStep({ analysis, productName, onNewProduct, initia
         {comparison.assessments.map((assessment) => <MarketResult key={assessment.market.candidate.country} assessment={assessment} evidence={evidence}
           selected={activeMarket === assessment.market} recommendation={recommendation} actual={actualAdCosts[assessment.market.candidate.country] ?? null}
           onActual={(value) => onActualAdCost(assessment.market.candidate.country, value)}
-          onCosts={updateCosts} onAddEvidence={addEvidence} onUpdateQuotes={updateQuotes}
+          onCosts={updateCosts} onAddEvidence={addEvidence} onUpdateQuotes={updateQuotes} evidenceSave={evidenceSave}
           onEvidence={onEvidence} onFinding={onFinding} onChoose={onChoose} />)}
       </> : <>{recommendation}<p className="notice notice-info">还没有可比较的市场。请返回商品资料，重新选择候选市场。</p></>}
     </section>
     <div className="form-actions">
-      <button className="button button-secondary" type="button" onClick={onBack}>返回商品资料</button>
-      <button className="button button-secondary" type="button" onClick={onNewProduct}>换一个商品</button>
+      <button className="button button-secondary" type="button" disabled={evidenceSave?.state === "saving"} onClick={onBack}>返回商品资料</button>
+      <button className="button button-secondary" type="button" disabled={evidenceSave?.state === "saving"} onClick={onNewProduct}>换一个商品</button>
     </div>
   </>;
 }

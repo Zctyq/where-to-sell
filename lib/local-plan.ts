@@ -10,15 +10,14 @@ function openPlans() {
   });
 }
 
-async function useStore<T>(mode: IDBTransactionMode, action: (store: IDBObjectStore) => IDBRequest<T>) {
+async function useStore<T>(mode: IDBTransactionMode, action: (store: IDBObjectStore) => IDBRequest<T>, options?: IDBTransactionOptions) {
   const db = await openPlans();
   try {
     return await new Promise<T>((resolve, reject) => {
-      const transaction = db.transaction(storeName, mode);
+      const transaction = db.transaction(storeName, mode, options);
       const request = action(transaction.objectStore(storeName));
       transaction.oncomplete = () => resolve(request.result);
-      transaction.onabort = () => reject(transaction.error);
-      transaction.onerror = () => reject(transaction.error);
+      transaction.onabort = () => reject(transaction.error ?? new DOMException("Plan transaction aborted", "AbortError"));
     });
   } finally {
     db.close();
@@ -29,6 +28,11 @@ export function loadPlan<T>() {
   return useStore("readonly", (store) => store.get(planKey)) as Promise<T | undefined>;
 }
 
-export function savePlan<T>(plan: T) {
-  return useStore("readwrite", (store) => store.put(plan, planKey));
+let lastWrite: Promise<unknown> = Promise.resolve();
+
+export function savePlan<T>(plan: T, options?: IDBTransactionOptions) {
+  // An older autosave must finish before a newer explicit save can commit.
+  const write = lastWrite.then(() => useStore("readwrite", (store) => store.put(plan, planKey), options));
+  lastWrite = write.catch(() => {});
+  return write;
 }
