@@ -162,7 +162,11 @@ export default function CreativeStep({
   const direction = /^(ar|fa|he|ps|ur|yi)(-|$)/i.test(language) ? "rtl" : "ltr";
   const channelImageNote = settings.channel === "Google Shopping" ? "商品 Feed 使用原始商品图。" : "";
 
-  useEffect(() => () => activeRequest.current?.abort(), []);
+  useEffect(() => () => {
+    const request = activeRequest.current;
+    activeRequest.current = null;
+    request?.abort();
+  }, []);
 
   useEffect(() => {
     if (!result || !image) return;
@@ -209,6 +213,7 @@ export default function CreativeStep({
     activeRequest.current?.abort();
     const request = new AbortController();
     activeRequest.current = request;
+    const isCurrent = () => activeRequest.current === request && !request.signal.aborted;
     setBusy(true);
     setError("");
     setNotice("");
@@ -232,8 +237,8 @@ export default function CreativeStep({
         signal: request.signal,
       });
       const data: CreativeResult & { error?: string; message?: string } = await response.json();
+      if (!isCurrent()) return;
       if (!response.ok) throw new Error(data.error || data.message || "广告生成失败，请重试。");
-      if (activeRequest.current !== request) return;
       const sameTest = result && focused && result.body === data.body && result.cta === data.cta
         && result.plan.audience === data.plan.audience && result.plan.channel === data.plan.channel
         && result.variants.every((variant, index) => variant.headline === data.variants[index].headline && variant.benefitId === data.variants[index].benefitId);
@@ -246,7 +251,7 @@ export default function CreativeStep({
         trial: sameTest ? settings.trial : undefined,
       });
     } catch (failure) {
-      if (request.signal.aborted) return;
+      if (!isCurrent()) return;
       setError(failure instanceof Error && failure.message !== "Failed to fetch" ? failure.message : "无法连接生成服务，请重试。");
     } finally {
       if (activeRequest.current === request) {

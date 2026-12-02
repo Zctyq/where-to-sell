@@ -435,7 +435,10 @@ export default function Workbench() {
             <CreativeStep key={plan.country} product={plan.product} market={market} image={plan.image} mode={plan.analysis.mode}
               evidence={currentEvidence.filter((evidence) => evidence.country === plan.country)}
               allowance={calculateAdAllowance(market.costs)} settings={plan.creatives[plan.country] ?? createCreativeSettings(plan.product, market)}
-              onSettingsChange={(settings) => setPlan((current) => ({ ...current, creatives: { ...current.creatives, [market.candidate.country]: settings } }))}
+              onSettingsChange={(settings) => setPlan((current) => {
+                if (current.step !== 2 || current.product !== plan.product || current.country !== plan.country) return current;
+                return { ...current, creatives: { ...current.creatives, [current.country]: settings } };
+              })}
               onShowEvidence={showEvidence} onShowProduct={(id, evidenceIds = []) => setDetails([{ type: "product", id, evidenceIds }])} />
           </section>}
           {plan.step === 2 && <button type="button" className="button button-secondary step-back" onClick={() => goTo(1)}>返回比较市场</button>}
