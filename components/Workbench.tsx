@@ -131,8 +131,13 @@ export default function Workbench() {
   const changeImage = async (file: File | null) => {
     const id = ++uploadCount.current;
     setUploadNotice("");
+    const replaceImage = (image: string) => setPlan((current) => current.image === image ? current : {
+      ...current,
+      image,
+      creatives: Object.fromEntries(Object.entries(current.creatives).map(([country, settings]) => [country, { ...settings, trial: undefined }])),
+    });
     if (!file) {
-      setPlan((current) => ({ ...current, image: "" }));
+      replaceImage("");
       return;
     }
     if (!["image/png", "image/jpeg", "image/webp", "image/avif", "image/gif"].includes(file.type) || file.size > 10 * 1024 * 1024) {
@@ -144,7 +149,7 @@ export default function Workbench() {
       const preview = new Image();
       preview.src = image;
       await preview.decode();
-      if (uploadCount.current === id) setPlan((current) => ({ ...current, image }));
+      if (uploadCount.current === id) replaceImage(image);
     } catch {
       if (uploadCount.current === id) setUploadNotice("无法打开这张商品图片，请更换原图。");
     }

@@ -1,3 +1,4 @@
+import { AdBenefitError, isConfirmedAdBenefit, normalizeAdClaim } from "./ad-benefits";
 import { calculateAdAllowance } from "./money";
 import { productTopic } from "./product-topic";
 import type { CreativeRequest, CreativeResult, Evidence, SellingPoint } from "./types";
@@ -56,27 +57,27 @@ interface Translation {
 
 const translations: Record<string, Translation> = {
   "usb-c充电": {
-    words: { en: "USB-C charging", ja: "USB-C充電", de: "Aufladen per USB-C", th: "ชาร์จผ่าน USB-C", ms: "Pengecasan USB-C", fr: "Recharge USB-C", es: "Carga USB-C", pt: "Carregamento USB-C", id: "Pengisian daya USB-C", vi: "Sạc qua USB-C", ko: "USB-C 충전", ar: "شحن USB-C" },
+    words: { en: "USB-C charging", ja: "USB-C充電", de: "Aufladen per USB-C", th: "ชาร์จผ่าน USB-C", ms: "Pengecasan USB-C", fr: "Recharge USB-C", es: "Carga USB-C", pt: "Carregamento USB-C", id: "Pengisian daya USB-C", vi: "Sạc qua USB-C", ko: "USB-C 충전", ar: "شحن USB-C", it: "Ricarica USB-C", nl: "Opladen via USB-C", ru: "зарядка через USB-C", tr: "USB-C ile şarj" },
     marketPattern: /USB-C|charging input|input voltage|pengisian/i,
   },
   "三档风速": {
-    words: { en: "three speed settings", ja: "3段階の風量調節", de: "drei Geschwindigkeitsstufen", th: "ปรับแรงลมได้ 3 ระดับ", ms: "tiga tetapan kelajuan", fr: "trois vitesses", es: "tres velocidades", pt: "três velocidades", id: "tiga tingkat kecepatan", vi: "ba mức tốc độ" },
+    words: { en: "three speed settings", ja: "3段階の風量調節", de: "drei Geschwindigkeitsstufen", th: "ปรับแรงลมได้ 3 ระดับ", ms: "tiga tetapan kelajuan", fr: "trois vitesses", es: "tres velocidades", pt: "três velocidades", id: "tiga tingkat kecepatan", vi: "ba mức tốc độ", ko: "3단계 풍속 조절", ar: "ثلاث سرعات للهواء", it: "Tre livelli di velocità", nl: "Drie snelheidsstanden", ru: "три режима скорости", tr: "Üç hız kademesi" },
     marketPattern: /three.speed|สามระดับ|แต่ละระดับ|tiga kelajuan|三档/i,
   },
-  "可调俯仰角度": {
-    words: { en: "adjustable tilt", ja: "角度調節", de: "verstellbarer Neigungswinkel", th: "ปรับมุมก้มเงยได้", ms: "sudut kecondongan boleh laras", fr: "inclinaison réglable", es: "inclinación ajustable", pt: "inclinação ajustável", id: "kemiringan dapat disesuaikan", vi: "có thể điều chỉnh góc nghiêng" },
-    marketPattern: /tilt.adjustable|ปรับมุม|可调角/i,
+  "可调送风角度": {
+    words: { en: "adjustable airflow angle", ja: "送風角度を調節可能", de: "verstellbarer Neigungswinkel", th: "ปรับมุมลมได้", ms: "sudut aliran udara boleh laras", fr: "inclinaison réglable", es: "inclinación ajustable", pt: "inclinação ajustável", id: "sudut aliran udara dapat diatur", vi: "có thể chỉnh góc thổi", ko: "바람 방향 각도 조절", ar: "زاوية تدفق هواء قابلة للتعديل", it: "Inclinazione regolabile", nl: "Verstelbare blaasrichting", ru: "регулируемый угол обдува", tr: "Ayarlanabilir üfleme açısı" },
+    marketPattern: /(?:tilt.adjustable|adjustable tilt)|ปรับมุม|可调(?:送风)?角/i,
   },
   "18l容量": {
-    words: { en: "18 L capacity", ja: "18L容量", de: "18 Liter Volumen", th: "ความจุ 18 ลิตร", ms: "kapasiti 18 L", fr: "volume de 18 L", es: "capacidad de 18 L", pt: "capacidade de 18 L", id: "kapasitas 18 L", vi: "dung tích 18 L", ko: "18L 용량", ar: "سعة 18 لترًا" },
+    words: { en: "18 L capacity", ja: "容量18L", de: "18 Liter Volumen", th: "ความจุ 18 ลิตร", ms: "kapasiti 18 L", fr: "volume de 18 L", es: "capacidad de 18 L", pt: "capacidade de 18 L", id: "kapasitas 18 L", vi: "dung tích 18 L", ko: "18L 용량", ar: "سعة 18 لترًا", it: "Capacità di 18 L", nl: "Inhoud van 18 liter", ru: "объём 18 л", tr: "18 L kapasite" },
     marketPattern: /18[\s-]*(?:l\b|liter|リットル)/i,
   },
   "独立笔记本电脑隔层": {
-    words: { en: "dedicated laptop compartment", ja: "独立したノートPC収納部", de: "separates Laptopfach", th: "ช่องใส่แล็ปท็อปแยก", ms: "ruang khusus untuk komputer riba", fr: "compartiment séparé pour ordinateur", es: "compartimento separado para portátil", pt: "compartimento separado para notebook", id: "kompartemen laptop terpisah", vi: "ngăn riêng đựng laptop", ko: "별도 노트북 수납 공간", ar: "حجرة منفصلة للحاسوب المحمول" },
+    words: { en: "dedicated laptop compartment", ja: "独立したノートPC収納部", de: "separates Laptopfach", th: "ช่องใส่แล็ปท็อปแยก", ms: "ruang khusus untuk komputer riba", fr: "compartiment séparé pour ordinateur", es: "compartimento separado para portátil", pt: "compartimento separado para notebook", id: "kompartemen laptop terpisah", vi: "ngăn riêng đựng laptop", ko: "별도 노트북 수납 공간", ar: "حجرة منفصلة للحاسوب المحمول", it: "Scomparto dedicato al portatile", nl: "Apart laptopvak", ru: "отдельное отделение для ноутбука", tr: "Ayrı dizüstü bilgisayar bölmesi" },
     marketPattern: /laptop|PC|笔电|电脑|パソコン|ノート/i,
   },
   "前置拉链口袋": {
-    words: { en: "front zip pocket", ja: "前面のファスナーポケット", de: "Fronttasche mit Reißverschluss", th: "กระเป๋าซิปด้านหน้า", ms: "poket zip hadapan", fr: "poche avant zippée", es: "bolsillo delantero con cremallera", pt: "bolso frontal com zíper", id: "saku depan beritsleting", vi: "túi khóa kéo phía trước", ko: "앞면 지퍼 주머니", ar: "جيب أمامي بسحّاب" },
+    words: { en: "front zip pocket", ja: "前面のファスナーポケット", de: "Fronttasche mit Reißverschluss", th: "กระเป๋าซิปด้านหน้า", ms: "poket zip hadapan", fr: "poche avant zippée", es: "bolsillo delantero con cremallera", pt: "bolso frontal com zíper", id: "saku depan beritsleting", vi: "túi khóa kéo phía trước", ko: "앞면 지퍼 주머니", ar: "جيب أمامي بسحّاب", it: "Tasca anteriore con cerniera", nl: "Voorvak met ritssluiting", ru: "передний карман на молнии", tr: "Fermuarlı ön cep" },
     marketPattern: /keys|organizer|小物|kleinteile|小物整理/i,
   },
   "可拆洗水箱": {
@@ -98,59 +99,76 @@ const scripts: Record<string, RegExp> = {
   ru: /\p{Script=Cyrillic}/u,
 };
 
-function normalized(text: string): string {
-  return text.toLowerCase().normalize("NFKC").replace(/[\p{Z}\s]/gu, "");
+function translationFor(text: string): Translation | undefined {
+  const normalized = text.toLowerCase().normalize("NFKC").replace(/[\p{Z}\s]/gu, "");
+  const key = normalized === "可调俯仰角度" ? "可调送风角度" : normalized;
+  return Object.hasOwn(translations, key) ? translations[key] : undefined;
 }
-
-const waterproof = /防水|防滴|water[\s-]?(?:proof|resistan)|wasserdicht|wasserfest|ウォータープルーフ/i;
 
 function localize(benefit: SellingPoint, language: string): string | undefined {
   const text = benefit.text.trim();
   if (language === "zh") return text;
-  const known = translations[normalized(text)]?.words[language];
+  const known = translationFor(text)?.words[language];
   if (known) return known;
   if (scripts[language]?.test(text)) return text;
   return undefined;
 }
 
 function marketSources(benefit: SellingPoint, localized: string, evidence: Evidence[], country: string): string[] {
-  const pattern = translations[normalized(benefit.text)]?.marketPattern;
+  const pattern = translationFor(benefit.text)?.marketPattern;
   return evidence.filter((item) => {
     if (item.country !== country) return false;
     const raw = `${item.title} ${item.quote}`;
-    const material = normalized(raw);
-    return pattern?.test(raw) || material.includes(normalized(benefit.text)) || material.includes(normalized(localized));
+    const material = normalizeAdClaim(raw);
+    return pattern?.test(raw) || material.includes(normalizeAdClaim(benefit.text)) || material.includes(normalizeAdClaim(localized));
   }).map(({ id }) => id).slice(0, 3);
 }
 
 export function demoCreative(request: CreativeRequest): CreativeResult {
-  const { product, market, selectedBenefitIds, evidence, channel } = request;
+  const { product, market, selectedBenefitIds, headlineBenefitIds, evidence, channel } = request;
   const requestedLanguage = request.language.toLowerCase().split(/[-_]/)[0];
   const language = Object.hasOwn(templates, requestedLanguage) ? requestedLanguage : "en";
   const template = templates[language];
   const sceneCopy = sceneHeadlines[productTopic(product)]?.[language];
   const headlines = sceneCopy ?? [[template.headlines[0], "为日常多一个选择"], [template.headlines[1], "看看它适不适合你的日常"]];
   const selected = new Set(selectedBenefitIds);
-  const planned = product.planned.map(normalized).filter(Boolean);
-  const pendingWaterproof = product.planned.some((feature) => waterproof.test(feature));
   const points = product.benefits.flatMap((benefit) => {
-    const normalizedPoint = normalized(benefit.text);
-    if (!selected.has(benefit.id)
-      || planned.some((feature) => normalizedPoint.includes(feature) || feature.includes(normalizedPoint))
-      || (pendingWaterproof && waterproof.test(benefit.text))) return [];
+    if (!selected.has(benefit.id) || !isConfirmedAdBenefit(product, benefit)) return [];
     const text = localize(benefit, language);
     if (!text) return [];
     return [{ text, benefit, evidenceIds: marketSources(benefit, text, evidence, market.candidate.country) }];
   });
+  let variants: CreativeResult["variants"] = [
+    { headline: headlines[0][0], headlineZh: headlines[0][1] },
+    { headline: headlines[1][0], headlineZh: headlines[1][1] },
+  ];
+  if (headlineBenefitIds) {
+    const [a, b] = headlineBenefitIds.map((id) => points.find(({ benefit }) => benefit.id === id));
+    if (!a || !b || a.text.length > 95 || b.text.length > 95) {
+      throw new AdBenefitError("离线模板无法生成所选卖点的短标题。请改用简短的当地语言卖点、其他卖点或其他语言。");
+    }
+    if (normalizeAdClaim(a.text) === normalizeAdClaim(b.text)) {
+      throw new AdBenefitError("两个卖点的本地语言标题相同，请改选不同卖点。");
+    }
+    const headlineFor = ({ text, benefit }: typeof a) => ({
+      headline: text.charAt(0).toLocaleUpperCase(language) + text.slice(1),
+      headlineZh: benefit.text,
+      benefitId: benefit.id,
+    });
+    variants = [headlineFor(a), headlineFor(b)];
+  }
+  const bodyPoints = points.filter(({ benefit }) => !headlineBenefitIds?.includes(benefit.id));
   const allowance = calculateAdAllowance(market.costs);
   return {
     mode: request.mode === "live" ? "manual" : request.mode,
-    variants: [{ headline: headlines[0][0], headlineZh: headlines[0][1] }, { headline: headlines[1][0], headlineZh: headlines[1][1] }],
-    body: points.length ? `${template.features} · ${points.map(({ text }) => text).join(" · ")}` : template.intro,
-    bodyZh: points.length ? `产品特点 · ${points.map(({ benefit }) => benefit.text).join(" · ")}` : "看看详细信息，找到适合自己使用方式的商品。",
+    variants,
+    body: bodyPoints.length ? `${template.features} · ${bodyPoints.map(({ text }) => text).join(" · ")}` : template.intro,
+    bodyZh: bodyPoints.length ? `产品特点 · ${bodyPoints.map(({ benefit }) => benefit.text).join(" · ")}` : "看看详细信息，找到适合自己使用方式的商品。",
     cta: template.cta,
     ctaZh: "查看详情",
-    claims: points.map(({ text, benefit, evidenceIds }) => ({ text, benefitId: benefit.id, evidenceIds })),
+    claims: points.map(({ text, benefit, evidenceIds }) => ({
+      text: variants.find(({ benefitId }) => benefitId === benefit.id)?.headline ?? text, benefitId: benefit.id, evidenceIds,
+    })),
     plan: {
       audience: market.audience,
       channel,
@@ -159,7 +177,7 @@ export function demoCreative(request: CreativeRequest): CreativeResult {
         : "用同一产品图展示使用场景，锁定相同受众、预算和版位，两组只换标题。",
       budget: Math.max(0, Math.round((allowance ?? 0) * 8)),
       currency: market.costs.currency,
-      metrics: ["点击率", "商品页转化率", "每单获客成本"],
+      metrics: ["花费", "点击数", "归因订单数", "每笔归因订单广告费"],
     },
   };
 }

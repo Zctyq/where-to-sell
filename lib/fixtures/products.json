@@ -11,7 +11,7 @@
       "benefits": [
         { "id": "fan-usbc", "text": "USB-C 充电" },
         { "id": "fan-speeds", "text": "三档风速" },
-        { "id": "fan-angle", "text": "可调俯仰角度" }
+        { "id": "fan-angle", "text": "可调送风角度" }
       ],
       "planned": [],
       "changes": ["包装与说明", "配色与外观"],

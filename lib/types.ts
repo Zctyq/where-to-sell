@@ -123,6 +123,7 @@ export interface CreativeRequest {
   mode: DataMode;
   evidence: Evidence[];
   selectedBenefitIds: string[];
+  headlineBenefitIds?: [string, string];
   language: string;
   channel: string;
 }
@@ -130,6 +131,7 @@ export interface CreativeRequest {
 export interface CreativeVariant {
   headline: string;
   headlineZh: string;
+  benefitId?: string;
 }
 
 export interface ClaimReference {

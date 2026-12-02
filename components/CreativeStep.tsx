@@ -1,6 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { defaultHeadlineBenefitIds, isConfirmedAdBenefit } from "../lib/ad-benefits";
+import {
+  assessAdTrial, createTrialEntries, TRIAL_MIN_CLICKS, TRIAL_MIN_IMPROVEMENT_PERCENT, TRIAL_MIN_ORDERS,
+  TRIAL_VARIANTS, type TrialEntries, type TrialEntry,
+} from "../lib/ad-trial";
 import { supportsDemoLanguage } from "../lib/demo-creative";
 import { amount, modeLabel, numberValue, searchSourceLabel } from "../lib/format";
 import { calculateActualCac } from "../lib/money";
@@ -12,10 +17,13 @@ export interface CreativeSettings {
   language: string;
   channel: string;
   result: CreativeResult | null;
-  budget: string;
-  spend: string;
-  clicks: string;
-  orders: string;
+  headlineBenefitIds?: [string, string];
+  budgetPerArm?: string;
+  trial?: TrialEntries;
+  budget?: string;
+  spend?: string;
+  clicks?: string;
+  orders?: string;
 }
 
 interface CreativeStepProps {
@@ -53,17 +61,26 @@ const languages = [
 
 const channels = ["Facebook / Instagram 动态", "Instagram Reels", "TikTok", "Google Shopping"];
 const modeLabels: Record<DataMode, string> = { ...modeLabel, manual: "手填方案" };
+const trialControls = "两版使用同一商品图、正文、行动按钮、受众、预算和版位，同期随机分流，只更换标题卖点。";
+const attribution = "用相同的日期范围与归因窗口回填两版数据，按点击归因订单统计。";
+const trialRule = `每版至少记录 ${TRIAL_MIN_CLICKS} 次点击和 ${TRIAL_MIN_ORDERS} 笔归因订单。每笔订单广告费至少低 ${TRIAL_MIN_IMPROVEMENT_PERCENT}% 的版本给出下一轮测试方向。`;
+const trialFields: { key: keyof TrialEntry; label: string }[] = [
+  { key: "spend", label: "花费" },
+  { key: "clicks", label: "点击" },
+  { key: "orders", label: "归因订单" },
+];
+
+function divideBudget(total: number) {
+  return String(Math.floor(Math.round(total * 100) / 2) / 100);
+}
 
 export function createCreativeSettings(product: Product, market: Market): CreativeSettings {
   return {
-    selectedBenefitIds: product.benefits.map(({ id }) => id),
+    selectedBenefitIds: product.benefits.filter((benefit) => isConfirmedAdBenefit(product, benefit)).map(({ id }) => id),
+    headlineBenefitIds: defaultHeadlineBenefitIds(product) ?? ["", ""],
     language: market.candidate.language,
     channel: channels[0],
     result: null,
-    budget: "",
-    spend: "",
-    clicks: "",
-    orders: "",
   };
 }
 
@@ -110,11 +127,32 @@ export default function CreativeStep({
   const result = settings.result;
   const currency = market.costs.currency;
   const canvasReady = Boolean(result && rendered?.result === result && rendered.image === image);
-  const spend = numberValue(settings.spend);
-  const orders = numberValue(settings.orders);
-  const budget = numberValue(settings.budget);
-  const actual = calculateActualCac(spend, Number.isInteger(orders) ? orders : null);
-  const orderTargetExceeded = actual !== null && allowance !== null && actual > allowance;
+  const confirmed = product.benefits.filter((benefit) => isConfirmedAdBenefit(product, benefit));
+  const chosen: [string, string] = settings.headlineBenefitIds ?? defaultHeadlineBenefitIds(product) ?? ["", ""];
+  const selectionReady = chosen[0] !== chosen[1] && chosen.every((id) => confirmed.some((benefit) => benefit.id === id));
+  const focused = Boolean(result && result.variants[0].benefitId !== result.variants[1].benefitId
+    && result.variants.every(({ benefitId }) => confirmed.some(({ id }) => id === benefitId)));
+  const focusName = (index: number) => {
+    const variant = result?.variants[index];
+    return confirmed.find(({ id }) => id === variant?.benefitId)?.text ?? variant?.headlineZh ?? "";
+  };
+  const trial = settings.trial ?? createTrialEntries();
+  const assessment = assessAdTrial(trial, allowance);
+  const legacyBudget = numberValue(settings.budget ?? "");
+  const budgetInput = settings.budgetPerArm ?? (legacyBudget === null ? "" : divideBudget(legacyBudget));
+  const budget = numberValue(budgetInput);
+  const budgetTotal = budget === null ? null : budget * 2;
+  const money = (value: number | null, fallback = "待填写") => value === null ? fallback : amount(value, currency);
+  const legacySpend = numberValue(settings.spend ?? "");
+  const legacyOrders = numberValue(settings.orders ?? "");
+  const legacyActual = calculateActualCac(legacySpend, Number.isInteger(legacyOrders) ? legacyOrders : null);
+  const hasLegacyTotals = Boolean(settings.spend || settings.clicks || settings.orders);
+  const recommendation = assessment.winner
+    ? `下次优先突出「${focusName(assessment.winner === "A" ? 0 : 1)}」（${assessment.winner} 版）`
+    : assessment.status === "close" ? "暂不改动主卖点" : "暂缺数据，先继续回填";
+  const decisionNotes = assessment.winner
+    ? [`${assessment.winner} 版每笔归因订单广告费低 ${assessment.improvement}%。可作为下一轮的测试方向。`]
+    : assessment.reasons;
   const countryLanguage = { code: market.candidate.language, name: market.candidate.languageName };
   const hasLocalTemplate = supportsDemoLanguage(countryLanguage.code);
   const languageOptions = [countryLanguage, ...languages.filter(({ code }) => code !== countryLanguage.code)]
@@ -155,22 +193,33 @@ export default function CreativeStep({
     setBusy(false);
     setError("");
     setNotice("");
-    onSettingsChange({ ...settings, ...patch, result: null });
+    onSettingsChange({ ...settings, ...patch, result: null, trial: undefined });
+  }
+
+  function changeHeadline(index: 0 | 1, id: string) {
+    const next: [string, string] = [...chosen];
+    const other = index === 0 ? 1 : 0;
+    if (id && next[other] === id) next[other] = next[index];
+    next[index] = id;
+    changeChoice({ headlineBenefitIds: next });
   }
 
   async function generate() {
+    if (!selectionReady) return;
     activeRequest.current?.abort();
     const request = new AbortController();
     activeRequest.current = request;
     setBusy(true);
     setError("");
     setNotice("");
+    const sharedBenefits = confirmed.filter(({ id }) => settings.selectedBenefitIds.includes(id));
     const payload: CreativeRequest = {
       product,
       market,
       mode,
       evidence: evidence.filter(({ country }) => country === market.candidate.country),
-      selectedBenefitIds: settings.selectedBenefitIds,
+      selectedBenefitIds: [...new Set([...chosen, ...sharedBenefits.map(({ id }) => id)])],
+      headlineBenefitIds: chosen,
       language,
       channel: settings.channel,
     };
@@ -185,7 +234,17 @@ export default function CreativeStep({
       const data: CreativeResult & { error?: string; message?: string } = await response.json();
       if (!response.ok) throw new Error(data.error || data.message || "广告生成失败，请重试。");
       if (activeRequest.current !== request) return;
-      onSettingsChange({ ...settings, language, result: data, budget: settings.budget || String(data.plan.budget) });
+      const sameTest = result && focused && result.body === data.body && result.cta === data.cta
+        && result.plan.audience === data.plan.audience && result.plan.channel === data.plan.channel
+        && result.variants.every((variant, index) => variant.headline === data.variants[index].headline && variant.benefitId === data.variants[index].benefitId);
+      onSettingsChange({
+        ...settings,
+        language,
+        result: data,
+        headlineBenefitIds: chosen,
+        budgetPerArm: settings.budgetPerArm ?? (legacyBudget === null ? divideBudget(data.plan.budget) : budgetInput),
+        trial: sameTest ? settings.trial : undefined,
+      });
     } catch (failure) {
       if (request.signal.aborted) return;
       setError(failure instanceof Error && failure.message !== "Failed to fetch" ? failure.message : "无法连接生成服务，请重试。");
@@ -235,12 +294,19 @@ export default function CreativeStep({
       ...(channelImageNote ? [`图片：${channelImageNote}`] : []),
       `目标受众：${result.plan.audience}`,
       `渠道理由：${result.plan.reason}`,
-      `预算：${budget === null || budget < 0 ? "待填写" : amount(budget, result.plan.currency)}`,
-      `指标：${result.plan.metrics.join("、")}`, "",
+      `每版预算：${money(budget)}`,
+      `两版总预算：${money(budgetTotal)}`,
+      `衡量指标：${result.plan.metrics.join("、")}`,
+      `每笔订单可承受广告费：${money(allowance, "待补每单成本与目标利润")}`, "",
       "## A/B 广告", "",
-      "两个版本只更换标题。", "",
+      ...(focused ? [
+        `测试目的：比较「${focusName(0)}」和「${focusName(1)}」放进标题后，哪一个带来的每笔归因订单广告费更低。`,
+        trialControls,
+      ] : ["已有方案的两个版本只更换标题。重新生成可关联两个明确的测试卖点。"]),
+      `商品图：${image ? "两版使用商品资料中的同一张原图。" : "待上传原图。"}`, "",
       ...result.variants.flatMap((variant, index) => [
         `### ${index === 0 ? "A" : "B"} 版`,
+        ...(focused ? [`测试卖点：${focusName(index)}`] : []),
         `标题：${variant.headline}`,
         `中文：${variant.headlineZh}`, "",
       ]),
@@ -250,13 +316,26 @@ export default function CreativeStep({
       `中文：${result.ctaZh}`, "",
       "## 卖点依据", "",
       ...claims, "",
-      "## 试投记录", "",
-      `花费：${spend === null || spend < 0 ? "待填写" : amount(spend, currency)}`,
-      `点击：${settings.clicks || "待填写"}`,
-      `订单：${settings.orders || "待填写"}`,
-      `实际每单获客成本：${actual === null ? "暂无可计算的获客成本" : amount(actual, currency)}`,
-      `可承受广告费：${allowance === null ? "待补成本" : amount(allowance, currency)}`,
-      ...(orderTargetExceeded ? ["按当前条件试投将低于目标利润。"] : []), "",
+      "## 试投回填", "",
+      attribution, "",
+      ...(focused ? [
+        trialRule, "",
+        "| 版本 | 花费 | 点击 | 归因订单 | 每笔归因订单广告费 |",
+        "| --- | --- | --- | --- | --- |",
+        ...TRIAL_VARIANTS.map((label) => {
+          const row = assessment.arms[label];
+          return `| ${label} | ${money(row.spend)} | ${row.clicks ?? "待填写"} | ${row.orders ?? "待填写"} | ${money(row.costPerOrder, "暂无可计算结果")} |`;
+        }),
+        "",
+        `**${recommendation}**`,
+        ...decisionNotes.map((reason) => `- ${reason}`),
+        ...TRIAL_VARIANTS.filter((label) => assessment.arms[label].exceedsAllowance).map((label) => `- ${label} 版超过每笔订单可承受广告费。`),
+      ] : ["重新生成测试卖点后可分别记录 A、B 两版数据。"]),
+      ...(hasLegacyTotals ? [
+        "", "### 此前记录的合计数据", "",
+        `花费：${money(legacySpend)}，点击：${numberValue(settings.clicks ?? "") ?? "待填写"}，归因订单：${legacyOrders ?? "待填写"}。`,
+        `每笔归因订单广告费：${money(legacyActual, "暂无可计算结果")}。`,
+      ] : []), "",
     ].join("\n");
     download(new Blob([text], { type: "text/markdown;charset=utf-8" }), `${product.name}-${market.candidate.name}-试投方案.md`);
   }
@@ -310,15 +389,28 @@ export default function CreativeStep({
         <div className="creative-section-heading">
           <div>
             <h2 id="studio-heading">当地语言广告</h2>
-            <p>两版共用商品图、正文和行动按钮，只更换标题。</p>
+            <p>只更换标题卖点，比较哪一个带来的每笔归因订单广告费更低。</p>
           </div>
           {result && <span className="creative-tag">{modeLabels[result.mode]}</span>}
         </div>
         <div className="creative-studio">
           <aside className="creative-setup">
-            <h3>选择上稿卖点</h3>
-            <div className="creative-benefits">
-              {product.benefits.map(({ id, text }) => (
+            <h3>选择标题测试卖点</h3>
+            <div className="creative-fields">
+              {TRIAL_VARIANTS.map((label, index) => (
+                <label key={label}>
+                  {label} 版测试卖点
+                  <select value={chosen[index]} onChange={(event) => changeHeadline(index === 0 ? 0 : 1, event.target.value)}>
+                    <option value="">请选择已确认卖点</option>
+                    {confirmed.map(({ id, text }) => <option key={id} value={id}>{text}</option>)}
+                  </select>
+                </label>
+              ))}
+            </div>
+            {!selectionReady && <p className="creative-meta">请在商品资料中确认至少两个不同的卖点，再为两版各选一个。</p>}
+            {confirmed.some(({ id }) => !chosen.includes(id)) && <div className="creative-benefits">
+              <h3>共同正文可用卖点</h3>
+              {confirmed.filter(({ id }) => !chosen.includes(id)).map(({ id, text }) => (
                 <label className="creative-benefit" key={id}>
                   <input
                     type="checkbox"
@@ -332,8 +424,7 @@ export default function CreativeStep({
                   <span>{text}</span>
                 </label>
               ))}
-              {product.benefits.length === 0 && <p className="creative-meta">暂无已确认的卖点。</p>}
-            </div>
+            </div>}
             {product.planned.length > 0 && (
               <div className="creative-planned">
                 <strong>拟开发功能</strong>
@@ -357,7 +448,7 @@ export default function CreativeStep({
               {channelImageNote && <p className="creative-meta">{channelImageNote}</p>}
             </div>
             {error && <p className="creative-alert" role="alert">{error}</p>}
-            <button className="button button-primary creative-generate" type="button" onClick={generate} disabled={busy}>
+            <button className="button button-primary creative-generate" type="button" onClick={generate} disabled={busy || !selectionReady}>
               {busy ? "正在生成广告…" : error ? "重试生成广告" : result ? "重新生成 A/B 广告" : "生成 A/B 广告"}
             </button>
           </aside>
@@ -372,6 +463,7 @@ export default function CreativeStep({
                   <article className="creative-variant" key={index}>
                     <div className="creative-card-heading creative-variant-heading">
                       <h3>{index === 0 ? "A" : "B"} 版</h3>
+                      {focused && <span className="creative-tag">{focusName(index)}</span>}
                     </div>
                     {image && <canvas
                       ref={index === 0 ? canvasA : canvasB}
@@ -393,7 +485,7 @@ export default function CreativeStep({
                     </div>
                     <div className="creative-actions">
                       <button className="button button-secondary" type="button" onClick={() => copyVariant(index)} aria-label={`复制 ${index === 0 ? "A" : "B"} 版广告文案`}>复制文案</button>
-                      <button className="button button-secondary" type="button" onClick={() => exportImage(index)} disabled={!canvasReady} aria-label={`下载 ${index === 0 ? "A" : "B"} 版广告 PNG`}>下载 PNG</button>
+                      <button className="button button-secondary" type="button" onClick={() => exportImage(index)} disabled={!canvasReady || busy} aria-label={`下载 ${index === 0 ? "A" : "B"} 版广告 PNG`}>下载 PNG</button>
                     </div>
                   </article>
                 ))}
@@ -410,7 +502,7 @@ export default function CreativeStep({
                     </div>
                   </div>
                 ))}
-                {result.claims.length === 0 && <p className="creative-meta">当前文案使用商品名称与使用场景。</p>}
+                {result.claims.length === 0 && <p className="creative-meta">当前文案暂无可定位的卖点依据。</p>}
               </div>
             </div>
           ) : (
@@ -430,55 +522,78 @@ export default function CreativeStep({
         <div className="creative-section-heading">
           <div>
             <h2 id="trial-heading">小额试投与回算</h2>
-            <p>填入花费与订单，测算实际每单获客成本。</p>
+            <p>{attribution}</p>
           </div>
-          {result && <button className="button button-secondary" type="button" onClick={exportPlan}>导出试投方案</button>}
+          {result && <button className="button button-secondary" type="button" onClick={exportPlan} disabled={busy}>导出试投方案</button>}
         </div>
-        {result && (
-          <div className="creative-plan">
-            <dl>
-              <div><dt>建议渠道</dt><dd>{result.plan.channel}</dd></div>
-              <div><dt>目标受众</dt><dd>{result.plan.audience}</dd></div>
-              <div><dt>渠道选择理由</dt><dd>{result.plan.reason}</dd></div>
-              <div><dt>衡量指标</dt><dd>{result.plan.metrics.join("、")}</dd></div>
-            </dl>
-            <label className="creative-budget">
-              投放预算（{result.plan.currency}）
-              <input type="number" inputMode="decimal" min="0" step="0.01" value={settings.budget} disabled={busy}
-                onChange={(event) => onSettingsChange({ ...settings, budget: event.target.value })} />
-            </label>
-          </div>
-        )}
-        <div className="creative-tracking">
-          <div className="creative-tracking-inputs">
-            <label>
-              花费（{currency}）
-              <input type="number" inputMode="decimal" min="0" step="0.01" value={settings.spend} disabled={busy}
-                onChange={(event) => onSettingsChange({ ...settings, spend: event.target.value })} />
-            </label>
-            <label>
-              点击
-              <input type="number" inputMode="numeric" min="0" step="1" value={settings.clicks} disabled={busy}
-                onChange={(event) => onSettingsChange({ ...settings, clicks: event.target.value })} />
-            </label>
-            <label>
-              订单
-              <input type="number" inputMode="numeric" min="0" step="1" value={settings.orders} disabled={busy}
-                onChange={(event) => onSettingsChange({ ...settings, orders: event.target.value })} />
-            </label>
-          </div>
-          <div className="creative-cac" aria-live="polite">
-            <div>
-              <span>实际每单获客成本</span>
-              <strong>{actual === null ? "暂无可计算的获客成本" : amount(actual, currency)}</strong>
+        {result ? (
+          <>
+            <div className="creative-plan">
+              <dl>
+                <div><dt>共同渠道</dt><dd>{result.plan.channel}</dd></div>
+                <div><dt>共同受众</dt><dd>{result.plan.audience}</dd></div>
+                <div><dt>渠道选择理由</dt><dd>{result.plan.reason}</dd></div>
+                <div><dt>衡量指标</dt><dd>{result.plan.metrics.join("、")}</dd></div>
+              </dl>
+              <label className="creative-budget">
+                每版相同预算（{currency}）
+                <input type="number" inputMode="decimal" min="0" step="0.01" value={budgetInput} disabled={busy}
+                  onChange={(event) => onSettingsChange({ ...settings, budgetPerArm: event.target.value })} />
+                <span className="creative-meta">两版总预算 {money(budgetTotal)}</span>
+              </label>
+              {focused && <p className="creative-meta creative-trial-controls">{trialControls}</p>}
             </div>
-            <div>
-              <span>可承受广告费</span>
-              <strong>{allowance === null ? "待补成本" : amount(allowance, currency)}</strong>
-            </div>
-            {orderTargetExceeded && <p className="creative-alert">按当前条件试投将低于目标利润，每单差额 {amount(actual - allowance, currency)}。</p>}
-          </div>
-        </div>
+            {focused ? (
+              <div className="creative-tracking">
+                <div className="creative-tracking-arms">
+                  {TRIAL_VARIANTS.map((label, index) => {
+                    const arm = assessment.arms[label];
+                    return (
+                      <fieldset key={label} className="creative-trial-arm" disabled={busy}>
+                        <legend>{label} 版回填</legend>
+                        <p className="creative-meta">{focusName(index)}</p>
+                        <div className="creative-tracking-inputs">
+                          {trialFields.map(({ key, label: field }) => {
+                            const spend = key === "spend";
+                            const fieldLabel = spend ? `${field}（${currency}）` : field;
+                            return (
+                              <label key={key}>
+                                {fieldLabel}
+                                <input type="number" inputMode={spend ? "decimal" : "numeric"} min="0" step={spend ? "0.01" : "1"}
+                                  aria-label={`${label} 版${fieldLabel}`} value={trial[label][key]}
+                                  onChange={(event) => onSettingsChange({
+                                    ...settings, trial: { ...trial, [label]: { ...trial[label], [key]: event.target.value } },
+                                  })} />
+                              </label>
+                            );
+                          })}
+                        </div>
+                        <p className="creative-meta">每笔归因订单广告费 <strong>{money(arm.costPerOrder, "暂无可计算结果")}</strong></p>
+                        {arm.exceedsAllowance && <p className="creative-alert">超过每笔订单可承受广告费。</p>}
+                      </fieldset>
+                    );
+                  })}
+                </div>
+                <div className="creative-cac" aria-live="polite">
+                  <h3>{recommendation}</h3>
+                  <div>
+                    <span>每笔订单可承受广告费</span>
+                    <strong>{money(allowance, "待补每单成本与目标利润")}</strong>
+                  </div>
+                  <p className="creative-meta">{trialRule}</p>
+                  <ul>{decisionNotes.map((note) => <li key={note}>{note}</li>)}</ul>
+                </div>
+              </div>
+            ) : <p className="creative-callout">用已确认卖点重新生成两版广告，即可分别回填并比较效果。</p>}
+          </>
+        ) : <p className="creative-callout">生成两版广告后即可填写预算和试投结果。</p>}
+        {hasLegacyTotals && <div className="creative-cac creative-legacy">
+          <h3>此前记录的合计数据</h3>
+          <div><span>花费</span><strong>{money(legacySpend)}</strong></div>
+          <div><span>点击</span><strong>{numberValue(settings.clicks ?? "") ?? "待填写"}</strong></div>
+          <div><span>归因订单</span><strong>{legacyOrders ?? "待填写"}</strong></div>
+          <div><span>每笔归因订单广告费</span><strong>{money(legacyActual, "暂无可计算结果")}</strong></div>
+        </div>}
       </section>
     </div>
   );
