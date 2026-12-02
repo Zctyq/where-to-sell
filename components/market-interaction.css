@@ -254,10 +254,8 @@
   justify-self: start;
 }
 
-@media (max-width: 420px) {
-  .quote-exchange-fields {
-    grid-template-columns: 1fr;
-  }
+.field-line.quote-exchange-fields {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
 }
 
 .market-insight .market-field {
