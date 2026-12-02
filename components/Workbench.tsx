@@ -25,6 +25,7 @@ interface Plan {
   forceManual: boolean;
   country: string;
   creatives: Record<string, CreativeSettings>;
+  actualAdCosts?: Record<string, number | null>;
 }
 
 const emptyProduct: Product = { name: "", use: "", benefits: [], planned: [], changes: [], price: null, cost: null, currency: "USD", answers: {} };
@@ -169,7 +170,8 @@ export default function Workbench() {
           };
         }) };
         const changedCurrency = next.currency.length === 3 && next.currency !== old.currency;
-        return { ...current, product: next, analysis, creatives: changedCurrency ? {} : current.creatives };
+        return { ...current, product: next, analysis, creatives: changedCurrency ? {} : current.creatives,
+          actualAdCosts: changedCurrency ? {} : current.actualAdCosts };
       }
       const renamedSample = current.product.sampleId && next.name !== current.product.name;
       const fixture = renamedSample ? samples.find((sample) => sample.id === current.product.sampleId)?.product : undefined;
@@ -185,7 +187,7 @@ export default function Workbench() {
         answers: {},
       } : update === "profile" ? { ...next, answers: {} } : next;
       return { ...current, product: changed, ...(renamedSample && current.image.startsWith("/sample-") ? { image: "" } : {}),
-        proposal: update === "profile" ? null : current.proposal, analysis: null, country: "", creatives: {} };
+        proposal: update === "profile" ? null : current.proposal, analysis: null, country: "", creatives: {}, actualAdCosts: {} };
     });
   };
 
@@ -206,7 +208,7 @@ export default function Workbench() {
     try {
       const proposal = await analyze<Proposal>({ product, countries, phase: "propose", forceManual }, controller.signal);
       if (!controller.signal.aborted) {
-        setPlan((current) => ({ ...current, proposal, countries, forceManual, product, analysis: null, country: "", creatives: {} }));
+        setPlan((current) => ({ ...current, proposal, countries, forceManual, product, analysis: null, country: "", creatives: {}, actualAdCosts: {} }));
         requestAnimationFrame(() => document.getElementById("candidate-plan")?.scrollIntoView({ behavior: "smooth", block: "start" }));
       }
     } catch (err) {
@@ -224,7 +226,7 @@ export default function Workbench() {
     try {
       const analysis = await analyze<Analysis>({ product, countries: plan.countries, proposal: plan.proposal, phase: "research", forceManual: plan.forceManual }, controller.signal);
       if (!controller.signal.aborted) {
-        setPlan((current) => ({ ...current, step: 1, product, analysis, country: "", creatives: {} }));
+        setPlan((current) => ({ ...current, step: 1, product, analysis, country: "", creatives: {}, actualAdCosts: {} }));
         showAtTop();
       }
     } catch (err) {
@@ -246,8 +248,12 @@ export default function Workbench() {
         checkoutPrice: currencyChanged ? null : checkoutPrice === undefined ? market.checkoutPrice : checkoutPrice,
       });
       const creatives = { ...current.creatives };
-      if (currencyChanged) delete creatives[country];
-      return { ...current, creatives, analysis: { ...current.analysis, markets } };
+      const actualAdCosts = { ...current.actualAdCosts };
+      if (currencyChanged) {
+        delete creatives[country];
+        delete actualAdCosts[country];
+      }
+      return { ...current, creatives, actualAdCosts, analysis: { ...current.analysis, markets } };
     });
   };
 
@@ -324,7 +330,9 @@ export default function Workbench() {
         {!ready && <section className="work-panel" aria-busy="true"><h2>正在打开工作台…</h2></section>}
         {ready && plan.step === 0 && <ProductStep product={plan.product} image={plan.image} samples={samples} proposal={plan.proposal}
           countries={plan.countries} busy={busy} error={error} onProduct={changeProduct} onSample={selectSample} onImage={changeImage} onPropose={propose} onResearch={research} />}
-        {ready && plan.step === 1 && plan.analysis && <MarketStep analysis={plan.analysis} onCosts={updateCosts} onAddEvidence={addEvidence}
+        {ready && plan.step === 1 && plan.analysis && <MarketStep analysis={plan.analysis} actualAdCosts={plan.actualAdCosts ?? {}}
+          onActualAdCost={(country, actual) => setPlan((current) => ({ ...current, actualAdCosts: { ...current.actualAdCosts, [country]: actual } }))}
+          onCosts={updateCosts} onAddEvidence={addEvidence}
           onEvidence={showEvidence} onFinding={(title, finding) => setDetails([{ type: "finding", title, finding }])} onChoose={choose} onBack={() => goTo(0)} />}
         {ready && plan.step === 2 && market && plan.analysis && <section className="work-panel">
           <div className="panel-heading"><div><h2>适配与推广</h2><p>{plan.product.name} · {market.candidate.name}</p></div><span className={`badge mode-${plan.analysis.mode}`}>{modeLabel[plan.analysis.mode]}</span></div>

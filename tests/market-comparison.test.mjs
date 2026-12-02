@@ -1,0 +1,113 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { loadModule } from "./bundle.mjs";
+
+const { assessMarket, compareMarkets } = await loadModule("lib/market.ts");
+const { calculateAdAllowance, calculateProfitGap } = await loadModule("lib/money.ts");
+
+function market(country, fulfillment, currency = "USD", revenue = 30) {
+  return {
+    candidate: { country, currency },
+    costs: { currency, revenue, product: 15, fulfillment, fees: 2, returns: 0, profit: 4 },
+    checkoutPrice: revenue,
+    demand: { evidenceIds: [`${country}-D`] },
+  };
+}
+
+function quote(country, product, amount, options = {}) {
+  return {
+    id: `${country}-${product}`, country, product, url: "https://example.com/quote", kind: "price", mode: "manual",
+    price: { amount, shipping: "included", currency: "USD", ...options },
+  };
+}
+
+function plan(markets, quotes) {
+  const candidates = markets.map(({ candidate }) => candidate);
+  const demand = candidates.map(({ country }) => ({ id: `${country}-D`, country, url: "https://example.com/demand", kind: "demand" }));
+  return { markets, candidates, evidence: [...demand, ...quotes] };
+}
+
+test("fulfillment cost lowers the ad limit and exposes the exact gap to target profit", () => {
+  const { costs } = market("US", 3);
+  assert.equal(calculateAdAllowance(costs), 6);
+  const allowance = calculateAdAllowance({ ...costs, fulfillment: 6 });
+  assert.equal(allowance, 3);
+  assert.equal(calculateProfitGap(allowance, 4), -1);
+  assert.equal(calculateProfitGap(allowance, 3), 0);
+  assert.equal(calculateProfitGap(allowance, 0), 3);
+  assert.equal(calculateProfitGap(allowance, null), null);
+  assert.equal(calculateProfitGap(null, 4), null);
+});
+
+test("the thinner market's fourth ordinary quote increases evidence coverage without changing the choice", () => {
+  const analysis = plan([market("US", 3), market("CA", 6)], [
+    quote("US", "A", 27), quote("US", "B", 30), quote("US", "C", 36),
+    quote("CA", "D", 26), quote("CA", "E", 31), quote("CA", "F", 35),
+  ]);
+  const before = compareMarkets(analysis);
+  analysis.evidence.push(quote("CA", "G", 32));
+  const after = compareMarkets(analysis);
+
+  assert.equal(before.alternative.sampleCount, 3);
+  assert.equal(after.alternative.sampleCount, 4);
+  assert.equal(after.alternative.priceHigh, 35);
+  assert.equal(after.alternative.allowance, 3);
+  assert.equal(before.preferred.market.candidate.country, "US");
+  assert.equal(after.preferred.market.candidate.country, "US");
+  assert.equal(after.preferred.allowance, 6);
+  assert.equal(after.basis, "ad-allowance");
+  assert.equal(after.costChange.additionalFulfillment, 3.01);
+  assert.equal(after.costChange.replacement.market.candidate.country, "CA");
+
+  analysis.markets[0].costs.fulfillment = 6;
+  assert.equal(compareMarkets(analysis).basis, "price-headroom");
+  analysis.markets[0].costs.fulfillment = 6.01;
+  assert.equal(compareMarkets(analysis).preferred.market.candidate.country, "CA");
+});
+
+test("correcting the preferred market's price evidence can make it ineligible", () => {
+  const analysis = plan([market("US", 3), market("CA", 6)], [
+    quote("US", "A", 29), quote("US", "B", 30), quote("US", "C", 37), quote("CA", "D", 34),
+  ]);
+  assert.equal(compareMarkets(analysis).evidenceReplacement.market.candidate.country, "CA");
+  analysis.evidence = analysis.evidence.filter(({ id }) => id !== "US-C");
+  assert.equal(compareMarkets(analysis).preferred.market.candidate.country, "US");
+  analysis.evidence = analysis.evidence.filter(({ id }) => id !== "US-B");
+  const result = compareMarkets(analysis);
+
+  assert.equal(result.preferred.market.candidate.country, "CA");
+  assert.equal(result.assessments[0].verdict, "adjust");
+  assert.ok(result.assessments[0].issues.includes("above-comparable-range"));
+});
+
+test("duplicate and unknown-shipping offers stay viewable without inflating the price ceiling", () => {
+  const candidate = market("US", 3);
+  const analysis = plan([candidate], [
+    quote("US", "Case A", 28), quote("US", " case  Ａ ", 100),
+    quote("US", "Case B", 75, { shipping: "unknown" }),
+  ]);
+  const assessment = assessMarket(candidate, analysis.evidence);
+  assert.equal(assessment.prices.length, 3);
+  assert.equal(assessment.sampleCount, 1);
+  assert.equal(assessment.priceHigh, 28);
+  assert.equal(assessment.verdict, "adjust");
+});
+
+test("mixed currencies use budget share and use stable candidate order for exact ties", () => {
+  const mixed = plan([market("US", 3), market("CA", 14, "CAD", 40)], [
+    quote("US", "A", 35), quote("CA", "B", 45, { currency: "CAD" }),
+  ]);
+  const ranked = compareMarkets(mixed);
+  assert.equal(ranked.basis, "allowance-share");
+  assert.equal(ranked.preferred.market.candidate.country, "US");
+  assert.equal(ranked.preferred.allowanceShare, 0.2);
+  assert.equal(ranked.alternative.allowanceShare, 0.125);
+  assert.equal(ranked.costChange.additionalFulfillment, 2.26);
+
+  const tied = plan([market("US", 3), market("CA", 3)], [quote("US", "A", 35), quote("CA", "B", 35)]);
+  tied.markets.reverse();
+  const same = compareMarkets(tied);
+  assert.equal(same.basis, "candidate-order");
+  assert.equal(same.preferred.market.candidate.country, "US");
+  assert.equal(same.costChange.additionalFulfillment, 0.01);
+});
