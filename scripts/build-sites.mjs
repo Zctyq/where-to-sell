@@ -1,6 +1,8 @@
 import { build } from "esbuild";
 import { readdir, readFile } from "node:fs/promises";
-import { basename, extname, resolve } from "node:path";
+import { basename, extname, resolve, sep } from "node:path";
+
+const brand = JSON.parse(await readFile(new URL("../lib/brand.json", import.meta.url), "utf8"));
 
 const client = await build({
   entryPoints: ["deploy/client.tsx"],
@@ -19,22 +21,24 @@ const mime = {
   ".ico": "image/x-icon",
   ".js": "text/javascript; charset=utf-8",
   ".png": "image/png",
+  ".svg": "image/svg+xml",
   ".webp": "image/webp",
 };
 
 const assets = Object.fromEntries(client.outputFiles.map((file) => [
   `/${basename(file.path)}`, { mime: mime[extname(file.path)], base64: Buffer.from(file.contents).toString("base64") },
 ]));
-for (const file of await readdir("public")) {
+for (const file of await readdir("public", { recursive: true })) {
   if (!mime[extname(file)]) continue;
-  assets[`/${file}`] = { mime: mime[extname(file)], base64: (await readFile(resolve("public", file))).toString("base64") };
+  assets[`/${file.split(sep).join("/")}`] = { mime: mime[extname(file)], base64: (await readFile(resolve("public", file))).toString("base64") };
 }
 
 const html = `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>择港｜出海试卖工作台</title>
+<title>${brand.name}｜出海试卖工作台</title>
 <meta name="description" content="比较海外市场、核算试卖利润，并为选定市场制作广告。">
-<link rel="icon" href="/brand-placeholder.png">
+<link rel="icon" href="${brand.favicon}">
+<link rel="apple-touch-icon" href="${brand.touchIcon}">
 <link rel="stylesheet" href="/workbench.css"></head>
 <body><div id="root"></div><script src="/workbench.js" type="module"></script></body></html>`;
 

@@ -52,6 +52,7 @@ h2[tabindex="-1"]:focus { outline: none; }
   gap: 16px;
 }
 .wordmark { display: inline-flex; gap: 9px; align-items: center; font-size: 1.13rem; font-weight: 770; white-space: nowrap; }
+.brand-wordmark { display: block; width: clamp(5.8rem, 11vw, 7rem); height: auto; }
 .brand-icon { display: block; width: 37px; height: 37px; }
 .header-caption { padding-left: 16px; border-left: 1px solid var(--line); font-size: .875rem; color: var(--muted); }
 .header-logout { flex: 0 0 auto; margin-left: auto; }

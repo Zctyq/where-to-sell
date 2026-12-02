@@ -1,3 +1,5 @@
+import brand from "./brand.json";
+
 export function loginPage(invalid: boolean): Response {
   return new Response(`<!doctype html>
 <html lang="zh-CN">
@@ -5,8 +7,9 @@ export function loginPage(invalid: boolean): Response {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f6f5f1">
-  <title>登录工作台 · 择港</title>
-  <link rel="icon" href="/brand-placeholder.png" type="image/png">
+  <title>登录工作台 · ${brand.name}</title>
+  <link rel="icon" href="${brand.favicon}">
+  <link rel="apple-touch-icon" href="${brand.touchIcon}">
   <style>
     :root {
       --ink: #15243b;
@@ -50,11 +53,10 @@ export function loginPage(invalid: boolean): Response {
       border-radius: 10px;
     }
 
-    .brand-name {
-      color: var(--ink);
-      font-size: 1.18rem;
-      font-weight: 760;
-      letter-spacing: .04em;
+    .brand-wordmark {
+      display: block;
+      width: clamp(5.8rem, 11vw, 7rem);
+      height: auto;
     }
 
     .brand-description {
@@ -314,8 +316,8 @@ export function loginPage(invalid: boolean): Response {
 <body>
   <header class="masthead">
     <div class="masthead-inner">
-      <img class="brand-icon" src="/brand-placeholder.png" alt="" width="40" height="40">
-      <span class="brand-name">择港</span>
+      <img class="brand-icon" src="${brand.icon}" alt="" width="40" height="40">
+      <img class="brand-wordmark" src="${brand.wordmark}" width="112" height="24" alt="${brand.name}">
       <span class="brand-description">出海试卖工作台</span>
     </div>
   </header>

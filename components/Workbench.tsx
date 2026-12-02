@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import ProductStep from "./ProductStep";
+import brand from "@/lib/brand.json";
 import MarketStep from "./MarketStep";
 import CreativeStep, { createCreativeSettings, type CreativeSettings } from "./CreativeStep";
 import { samples } from "@/lib/demo";
@@ -330,7 +331,10 @@ export default function Workbench() {
   return <>
     <a className="skip-link" href="#main-content">跳到工作台内容</a>
     <header className="site-header"><div className="site-header-inner">
-      <div className="wordmark"><img className="brand-icon" src="/brand-placeholder.png" width="37" height="37" alt="" /><span className="brand-name">择港</span></div>
+      <div className="wordmark">
+        <img className="brand-icon" src={brand.icon} width="37" height="37" alt="" />
+        <img className="brand-wordmark" src={brand.wordmark} width="112" height="24" alt={brand.name} />
+      </div>
       <span className="header-caption">出海试卖工作台</span>
       <form className="header-logout" method="post" action="/api/session/logout">
         <button className="header-exit" type="submit">退出登录</button>
@@ -397,7 +401,7 @@ export default function Workbench() {
         </div>}
       </div>
     </main>
-    <footer className="site-footer"><strong>择港</strong><span>最近一次方案保存在当前浏览器。</span></footer>
+    <footer className="site-footer"><strong>{brand.name}</strong><span>最近一次方案保存在当前浏览器。</span></footer>
     {ready && <datalist id="currency-codes">{Intl.supportedValuesOf("currency").map((currency) => <option key={currency} value={currency} />)}</datalist>}
     {detail && <DetailDialog detail={detail} onClose={() => setDetails([])} canGoBack={details.length > 1} onBack={() => setDetails((current) => current.slice(0, -1))}>
       {detail.type === "finding" && <><h2 id="detail-title">{detail.title}</h2><p>{detail.finding.text}</p>{evidenceItems(detail.finding.evidenceIds)}</>}
