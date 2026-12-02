@@ -18,6 +18,7 @@ export interface CreativeSettings {
   channel: string;
   result: CreativeResult | null;
   headlineBenefitIds?: [string, string];
+  inputRevision?: number;
   budgetPerArm?: string;
   trial?: TrialEntries;
   budget?: string;
@@ -34,7 +35,7 @@ interface CreativeStepProps {
   mode: DataMode;
   allowance: number | null;
   settings: CreativeSettings;
-  onSettingsChange: (settings: CreativeSettings) => void;
+  onSettingsChange: (update: (current: CreativeSettings) => CreativeSettings) => void;
   onShowEvidence: (id: string) => void;
   onShowProduct: (id: string, evidenceIds: string[]) => void;
 }
@@ -197,7 +198,9 @@ export default function CreativeStep({
     setBusy(false);
     setError("");
     setNotice("");
-    onSettingsChange({ ...settings, ...patch, result: null, trial: undefined });
+    onSettingsChange((current) => ({
+      ...current, ...patch, inputRevision: (current.inputRevision ?? 0) + 1, result: null, trial: undefined,
+    }));
   }
 
   function changeHeadline(index: 0 | 1, id: string) {
@@ -214,6 +217,7 @@ export default function CreativeStep({
     const request = new AbortController();
     activeRequest.current = request;
     const isCurrent = () => activeRequest.current === request && !request.signal.aborted;
+    const inputRevision = settings.inputRevision ?? 0;
     setBusy(true);
     setError("");
     setNotice("");
@@ -239,16 +243,21 @@ export default function CreativeStep({
       const data: CreativeResult & { error?: string; message?: string } = await response.json();
       if (!isCurrent()) return;
       if (!response.ok) throw new Error(data.error || data.message || "广告生成失败，请重试。");
-      const sameTest = result && focused && result.body === data.body && result.cta === data.cta
-        && result.plan.audience === data.plan.audience && result.plan.channel === data.plan.channel
-        && result.variants.every((variant, index) => variant.headline === data.variants[index].headline && variant.benefitId === data.variants[index].benefitId);
-      onSettingsChange({
-        ...settings,
-        language,
-        result: data,
-        headlineBenefitIds: chosen,
-        budgetPerArm: settings.budgetPerArm ?? (legacyBudget === null ? divideBudget(data.plan.budget) : budgetInput),
-        trial: sameTest ? settings.trial : undefined,
+      onSettingsChange((current) => {
+        if ((current.inputRevision ?? 0) !== inputRevision) return current;
+        const prior = current.result;
+        const sameTest = prior && prior.body === data.body && prior.cta === data.cta
+          && prior.plan.audience === data.plan.audience && prior.plan.channel === data.plan.channel
+          && prior.variants.every((variant, index) => variant.benefitId
+            && variant.benefitId === data.variants[index].benefitId && variant.headline === data.variants[index].headline);
+        return {
+          ...current,
+          language,
+          result: data,
+          headlineBenefitIds: chosen,
+          budgetPerArm: current.budgetPerArm ?? (legacyBudget === null ? divideBudget(data.plan.budget) : budgetInput),
+          trial: sameTest ? current.trial : undefined,
+        };
       });
     } catch (failure) {
       if (!isCurrent()) return;
@@ -543,7 +552,10 @@ export default function CreativeStep({
               <label className="creative-budget">
                 每版相同预算（{currency}）
                 <input type="number" inputMode="decimal" min="0" step="0.01" value={budgetInput} disabled={busy}
-                  onChange={(event) => onSettingsChange({ ...settings, budgetPerArm: event.target.value })} />
+                  onChange={(event) => {
+                    const budgetPerArm = event.target.value;
+                    onSettingsChange((current) => ({ ...current, budgetPerArm }));
+                  }} />
                 <span className="creative-meta">两版总预算 {money(budgetTotal)}</span>
               </label>
               {focused && <p className="creative-meta creative-trial-controls">{trialControls}</p>}
@@ -566,9 +578,13 @@ export default function CreativeStep({
                                 {fieldLabel}
                                 <input type="number" inputMode={spend ? "decimal" : "numeric"} min="0" step={spend ? "0.01" : "1"}
                                   aria-label={`${label} 版${fieldLabel}`} value={trial[label][key]}
-                                  onChange={(event) => onSettingsChange({
-                                    ...settings, trial: { ...trial, [label]: { ...trial[label], [key]: event.target.value } },
-                                  })} />
+                                  onChange={(event) => {
+                                    const value = event.target.value;
+                                    onSettingsChange((current) => {
+                                      const entries = current.trial ?? createTrialEntries();
+                                      return { ...current, trial: { ...entries, [label]: { ...entries[label], [key]: value } } };
+                                    });
+                                  }} />
                               </label>
                             );
                           })}
