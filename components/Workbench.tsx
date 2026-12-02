@@ -87,7 +87,7 @@ export default function Workbench() {
   const [previousPlan, setPreviousPlan] = useState<Plan | null>(null);
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState("");
-  const [error, setError] = useState("");
+  const [error, setError] = useState<{ phase: "propose" | "research"; message: string } | null>(null);
   const [uploadNotice, setUploadNotice] = useState("");
   const [storageNotice, setStorageNotice] = useState("");
   const [details, setDetails] = useState<Detail[]>([]);
@@ -119,7 +119,7 @@ export default function Workbench() {
   const showAtTop = () => requestAnimationFrame(() => heading.current?.scrollIntoView({ behavior: "instant", block: "start" }));
   const goTo = (step: Step) => {
     setPlan((current) => ({ ...current, step }));
-    setError("");
+    setError(null);
     showAtTop();
   };
   const begin = (phase: string) => {
@@ -127,7 +127,7 @@ export default function Workbench() {
     const controller = new AbortController();
     pending.current = controller;
     setBusy(phase);
-    setError("");
+    setError(null);
     return controller;
   };
   const end = (controller: AbortController) => {
@@ -159,7 +159,7 @@ export default function Workbench() {
   };
 
   const changeProduct = (next: Product, update: "profile" | "numbers" | "answer" | "planned") => {
-    setError("");
+    setError(null);
     setPlan((current) => {
       if (update === "numbers") {
         const old = current.product;
@@ -200,14 +200,14 @@ export default function Workbench() {
   const selectSample = (sample: Sample) => {
     uploadCount.current++;
     setUploadNotice("");
-    setError("");
+    setError(null);
     setPlan({ ...initialPlan, product: sample.product, image: sample.image });
   };
 
   const newProduct = () => {
     uploadCount.current++;
     setUploadNotice("");
-    setError("");
+    setError(null);
     setDetails([]);
     setPreviousPlan(plan);
     setPlan({ ...initialPlan, countries: plan.countries });
@@ -218,7 +218,7 @@ export default function Workbench() {
     if (!previousPlan) return;
     uploadCount.current++;
     setUploadNotice("");
-    setError("");
+    setError(null);
     setDetails([]);
     setPreviousPlan(plan);
     setPlan(previousPlan);
@@ -228,7 +228,7 @@ export default function Workbench() {
   const propose = async (countries: string[] = [], forceManual = false) => {
     const product = tidyProduct(plan.product);
     if (!product.name || !/^[A-Z]{3}$/.test(product.currency)) {
-      setError("请填写商品名称和三字母币种，例如 USD。");
+      setError({ phase: "propose", message: "请填写商品名称和三字母币种，例如 USD。" });
       return;
     }
     const controller = begin("propose");
@@ -239,7 +239,7 @@ export default function Workbench() {
         requestAnimationFrame(() => document.getElementById("candidate-plan")?.scrollIntoView({ behavior: "smooth", block: "start" }));
       }
     } catch (err) {
-      if (!controller.signal.aborted) setError((err as Error).message);
+      if (!controller.signal.aborted) setError({ phase: "propose", message: (err as Error).message });
     } finally {
       end(controller);
     }
@@ -257,7 +257,7 @@ export default function Workbench() {
         showAtTop();
       }
     } catch (err) {
-      if (!controller.signal.aborted) setError((err as Error).message);
+      if (!controller.signal.aborted) setError({ phase: "research", message: (err as Error).message });
     } finally {
       end(controller);
     }

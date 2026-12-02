@@ -143,6 +143,9 @@ function mockProviders(t) {
     if (url.hostname === "api.frankfurter.dev") {
       return Response.json({ base: "EUR", quote: "USD", rate: 1.09, date: "2026-11-30" });
     }
+    if (["www.quadlockcase.com", "www.fahrrad.de", "boc24.de", "petlibro.com", "de.petlibro.com"].includes(url.hostname)) {
+      return Response.json({}, { status: 503 });
+    }
     assert.equal(url.hostname, "api.openai.com");
     const posted = JSON.parse(options.body);
     const input = JSON.parse(posted.input);
@@ -257,8 +260,96 @@ test("seller research runs on the existing Zhihu key when no model or overseas-p
   assert.ok(analysis.markets[1].missing.some((item) => item.includes("HTTP 503")));
 });
 
-test("without credentials the reviewed fountain case stays attributable and cannot follow a replaced product", async (t) => {
-  const upstream = t.mock.method(globalThis, "fetch", () => { throw new Error("A no-credential flow should not call upstream services"); });
+test("all overseas queries return a retryable 502 and retry preserves input and a recovered market's origins", async (t) => {
+  const tavilyOnly = { ...credentials, TAVILY_API_KEY: env.TAVILY_API_KEY };
+  const cookie = await signedIn(tavilyOnly);
+  const product = {
+    ...bikeMount, use: "车把固定手机，验证铺装道路颠簸", price: 31, cost: 13,
+    answers: { use: "自行车通勤", comparison: "车把口径", support: "包装附内六角扳手" },
+  };
+  const proposal = await analyze(tavilyOnly, cookie, { product, phase: "propose" });
+  const request = JSON.stringify({ countries, product, phase: "research", proposal });
+  const germanPrice = hit("https://retailer.example.de/shop/fahrrad-handyhalterung", "Fahrrad Handyhalterung Deutschland",
+    "Fahrrad Handyhalterung 19,99 €. Kostenloser Versand innerhalb Deutschlands.");
+  let status = "failed";
+  const queries = [];
+  t.mock.method(globalThis, "fetch", (endpoint, options) => {
+    const url = new URL(endpoint);
+    if (url.hostname !== "api.tavily.com") return Response.json({}, { status: 503 });
+    const { query } = JSON.parse(options.body);
+    queries.push(query);
+    const german = query.includes("Deutschland");
+    if (status === "failed" || (status === "partial" && german)) throw new DOMException("The operation timed out", "TimeoutError");
+    const results = status === "empty" ? [] : german ? [germanPrice] : [records.mount.US.price, records.mount.US.demand];
+    return Response.json({ results });
+  });
+  function submit() {
+    return worker.fetch(new Request(`${origin}/api/analyze`, {
+      method: "POST", headers: { Cookie: cookie, "Content-Type": "application/json" }, body: request,
+    }), tavilyOnly);
+  }
+  const failed = await submit();
+  assert.equal(failed.status, 502);
+  const error = await failed.json();
+  assert.equal(error.retryable, true);
+  assert.match(error.error, /请求超时.*已填写的内容会保留/);
+  assert.equal(queries.length, 4);
+
+  status = "partial";
+  const retried = await submit();
+  assert.equal(retried.status, 200);
+  const snapshot = await retried.json();
+  assert.deepEqual(queries.slice(4), queries.slice(0, 4));
+  assert.deepEqual(snapshot.markets.map(({ candidate }) => candidate.country), countries);
+  assert.equal(snapshot.markets[0].costs.revenue, 31);
+  assert.equal(snapshot.markets[0].costs.product, 13);
+  assert.ok(snapshot.evidence.some((item) => item.url === records.mount.US.price.url && item.source === "tavily"));
+  assert.ok(snapshot.evidence.some((item) => item.url === records.mount.US.demand.url && item.source === "tavily"));
+  assert.ok(snapshot.markets[1].missing.some((item) => item.includes("请求超时")));
+  assert.ok(snapshot.markets[1].missing.some((item) => item.includes("当地需求")));
+  assert.ok(snapshot.evidence.every(({ country }) => country === "US"));
+
+  status = "recovered";
+  const recovered = await submit();
+  assert.equal(recovered.status, 200);
+  const recoveredResult = await recovered.json();
+  assert.ok(recoveredResult.evidence.some((item) => item.url === germanPrice.url && item.source === "tavily"));
+  assert.ok(recoveredResult.markets.every(({ missing }) => missing.every((item) => !item.includes("请求超时"))));
+
+  status = "empty";
+  const empty = await submit();
+  assert.equal(empty.status, 200);
+  const emptyResult = await empty.json();
+  assert.equal(emptyResult.evidence.length, 0);
+  assert.ok(emptyResult.markets.every(({ missing }) => missing.includes("缺当地需求原文")));
+});
+
+test("without search credentials a product swap checks new storefront offers without carrying forward the case", async (t) => {
+  const merchants = {
+    "www.quadlockcase.com": { search: "bike mount", currency: "USD", handle: "bike-mount", title: "Cycling - Handlebar/Stem Mount", id: 42, price: 2999 },
+    "www.fahrrad.de": { search: "Handyhalterung", currency: "EUR", handle: "bike-holder", title: "ACID Handyhalterung", id: 53, price: 1799 },
+    "boc24.de": { search: "Handyhalterung", currency: "CHF", handle: "wrong-currency", title: "ACID Handyhalterung", id: 61, price: 1999 },
+  };
+  const upstream = t.mock.method(globalThis, "fetch", (endpoint) => {
+    const url = new URL(endpoint);
+    const merchant = merchants[url.hostname];
+    assert.ok(merchant, `unexpected upstream domain ${url.hostname}`);
+    if (url.pathname === "/cart.js") {
+      return new Response(JSON.stringify({ currency: merchant.currency }), { headers: { "Content-Type": "text/javascript; charset=utf-8" } });
+    }
+    if (url.pathname === "/search/suggest.json") {
+      assert.equal(url.searchParams.get("q"), merchant.search);
+      return Response.json({ resources: { results: { products: [
+        { title: merchant.title, handle: merchant.handle, available: true },
+        { title: merchant.title, handle: "sold-out", available: false },
+      ] } } });
+    }
+    assert.equal(url.pathname, `/products/${merchant.handle}.js`);
+    return Response.json({ title: merchant.title, handle: merchant.handle, variants: [
+      { id: 99, price: 120, title: "Replacement adapter", available: true },
+      { id: merchant.id, price: merchant.price, title: "Default Title", available: true },
+    ] });
+  });
   const cookie = await signedIn(credentials);
   const proposal = await analyze(credentials, cookie, { product: fountain, phase: "propose" });
   const first = await analyze(credentials, cookie, { product: fountain, phase: "research", proposal });
@@ -284,11 +375,16 @@ test("without credentials the reviewed fountain case stays attributable and cann
     assert.ok(adaptation?.feasible);
     assert.match(adaptation.change, country === "US" ? /兼容滤芯/ : /替换泵/);
   }
+  assert.equal(upstream.mock.callCount(), 0);
 
   const second = await analyze(credentials, cookie, { product: bikeMount, phase: "research", proposal });
   assert.deepEqual(second.markets.map(({ candidate }) => candidate.country), countries);
   assert.match(second.markets[0].candidate.queryTerms[0], /bicycle phone mount/);
-  assert.equal(second.evidence.length, 0);
+  assert.deepEqual(second.evidence.map(({ country, source, price, url }) => ({ country, source, shipping: price.shipping, amount: price.amount, url })), [
+    { country: "US", source: "storefront", shipping: "unknown", amount: 29.99, url: "https://www.quadlockcase.com/products/bike-mount?variant=42" },
+    { country: "DE", source: "storefront", shipping: "unknown", amount: 17.99, url: "https://www.fahrrad.de/products/bike-holder?variant=53" },
+  ]);
   assert.ok(second.markets.every(({ missing }) => missing.some((item) => item.includes("检索凭证"))));
-  assert.equal(upstream.mock.callCount(), 0);
+  assert.ok(second.markets.every(({ missing }) => missing.some((item) => /单件.*配送费/.test(item))));
+  assert.ok(second.markets[1].missing.some((item) => item.includes("可验证币种")));
 });

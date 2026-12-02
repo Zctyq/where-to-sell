@@ -5,6 +5,7 @@ import { liveCreative } from "./creative";
 import { ProviderError, providerConfig, searchConfig } from "./providers";
 import { analyzeInput, creativeInput, errorResponse } from "./requests";
 import { withReviewedSnapshot } from "./reviewed-snapshot";
+import { withStorefrontPrices } from "./storefront";
 
 type ServiceEnvironment = Record<string, string | undefined>;
 
@@ -27,15 +28,15 @@ export async function handleAnalyze(request: Request, env: ServiceEnvironment = 
     if (phase === "propose") return Response.json(await propose());
     const confirmed = proposal && (!proposal.productName || proposal.productName === product.name) && !forceManual
       ? proposal : await propose();
-    if (research) return Response.json(withReviewedSnapshot(await liveAnalyze(research, product, confirmed, countries, config), product));
-    const result = demoAnalyze(product, priorCountries, confirmed);
-    if (!forceManual && result.mode === "manual") {
+    const result = research ? await liveAnalyze(research, product, confirmed, countries, config) : demoAnalyze(product, priorCountries, confirmed);
+    if (!forceManual && !research && result.mode === "manual") {
       for (const market of result.markets) {
-        market.missing.push("自动检索未运行（服务端缺知乎开放平台或 Tavily 检索凭证）");
+        market.missing.push("全网和社区检索未运行（服务端缺知乎开放平台或 Tavily 检索凭证）");
         market.rationale.text = "先补齐当地买家反馈、零售报价、单件运费和每单成本，再评估试卖。";
       }
     }
-    return Response.json(forceManual ? result : withReviewedSnapshot(result, product));
+    if (forceManual) return Response.json(result);
+    return Response.json(await withStorefrontPrices(withReviewedSnapshot(result, product), product));
   } catch (error) {
     return errorResponse(error);
   }

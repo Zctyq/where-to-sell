@@ -12,7 +12,7 @@ interface Props {
   proposal: Proposal | null;
   countries: string[];
   busy: string;
-  error: string;
+  error: { phase: "propose" | "research"; message: string } | null;
   onProduct: (product: Product, update: "profile" | "numbers" | "answer" | "planned") => void;
   onImage: (file: File | null) => void;
   onSample: (sample: Sample) => void;
@@ -120,7 +120,7 @@ export default function ProductStep(props: Props) {
               {error && <button type="button" className="button button-secondary" onClick={() => onPropose(countryDraft.filter(Boolean), true)}>继续使用离线数据</button>}
             </div>
           </fieldset>
-          {error && <p className="notice notice-error" role="alert">{error}</p>}
+          {error?.phase === "propose" && <p className="notice notice-error" role="alert">{error.message}</p>}
         </form>
         <aside className="product-aside">
           <h3>商品图片</h3>
@@ -155,8 +155,8 @@ export default function ProductStep(props: Props) {
             onChange={(event) => onProduct({ ...product, answers: { ...product.answers, [question.id]: event.target.value } }, "answer")} />
         </label>)}</div>
       </>}
-      {error && <p className="notice notice-error" role="alert">{error}</p>}
-      <button type="button" className="button button-primary" onClick={onResearch} disabled={Boolean(busy)}>{busy === "research" ? "正在查证…" : error ? "重试市场比较" : "查证并比较市场"}</button>
+      {error?.phase === "research" && <p className="notice notice-error" role="alert">{error.message}</p>}
+      <button type="button" className="button button-primary" onClick={onResearch} disabled={Boolean(busy)}>{busy === "research" ? "正在查证…" : error?.phase === "research" ? "重试市场比较" : "查证并比较市场"}</button>
     </section>}
   </>;
 }
