@@ -70,10 +70,12 @@ const evidence = object({
   id: text(100), country: region, product: text(240), title: text(300), quote: text(3200, 0), url: validUrl,
   date: text(40, 0), mode: dataMode, kind: choice("price", "demand", "barrier"),
   marketScope: optional(text(400)),
+  sourceNote: optional(text(350)),
   source: optional(choice("zhihu-web", "zhihu-community", "tavily", "public-snapshot", "storefront")),
   price: optional(object({
     amount: money, currency: moneyCode, shipping: choice("included", "excluded", "unknown"),
     shippingAmount: optional(money), shippingNote: optional(text(350)), shippingUrl: optional(validUrl),
+    referenceOnly: optional(flag),
     fx: optional(object({ rate: money, toCurrency: moneyCode, date: text(40) })),
   })),
 });

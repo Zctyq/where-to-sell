@@ -388,6 +388,7 @@ export default function Workbench() {
             {isZhihuCommunity(item) && <><dt>资料类型</dt><dd>知乎社区经验 · 适用范围以原文为准</dd></>}
             <dt>适用市场</dt><dd>{plan.analysis?.candidates.find((entry) => entry.country === item.country)?.name ?? item.country}</dd>
             {item.marketScope && <><dt>市场依据</dt><dd>{item.marketScope}</dd></>}
+            {item.sourceNote && <><dt>原文定位</dt><dd>{item.sourceNote}</dd></>}
             <dt>可比商品</dt><dd>{item.product}</dd><dt>采集日期</dt><dd><time dateTime={item.date}>{item.date}</time></dd>
             {item.price && <><dt>原始报价</dt><dd>{amount(item.price.amount, item.price.currency)}</dd><dt>运费口径</dt><dd>{shippingSummary(item.price)}</dd>
               {item.price.shippingNote && <><dt>配送说明</dt><dd>{item.price.shippingNote}</dd></>}

@@ -106,6 +106,7 @@ function EvidenceList({ items, marketName, onEvidence }: {
       </div>
       {item.price && <p><strong>{amount(item.price.amount, item.price.currency)}</strong> · {shippingSummary(item.price)}</p>}
       {(item.price?.shippingNote || shippingUrl) && <p className="field-note">{item.price?.shippingNote}{shippingUrl && <> <a href={shippingUrl} target="_blank" rel="noreferrer">配送规则</a></>}</p>}
+      {item.sourceNote && <p className="field-note">{item.sourceNote}</p>}
       <div className="market-source-meta">
         <span>{marketName} · <time dateTime={item.date}>{item.date}</time></span>
         <button className="text-button" type="button" aria-label={`查看摘录 ${item.title}`} onClick={() => onEvidence(item.id)}>查看摘录</button>

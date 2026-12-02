@@ -4,6 +4,7 @@ import test from "node:test";
 import { loadModule } from "./bundle.mjs";
 
 const { default: worker } = await loadModule("deploy/worker.ts");
+const { evidenceLandingPrice } = await loadModule("lib/money.ts");
 const origin = "https://workbench.example";
 const countries = ["US", "DE"];
 const credentials = {
@@ -354,26 +355,38 @@ test("without search credentials a product swap checks new storefront offers wit
   const proposal = await analyze(credentials, cookie, { product: fountain, phase: "propose" });
   const first = await analyze(credentials, cookie, { product: fountain, phase: "research", proposal });
   assert.deepEqual(first.markets.map(({ candidate }) => candidate.country), countries);
-  assert.equal(first.evidence.filter(({ kind, country }) => kind === "price" && country === "US").length, 3);
+  assert.equal(first.evidence.filter(({ kind, country }) => kind === "price" && country === "US").length, 4);
   assert.equal(first.evidence.filter(({ kind, country }) => kind === "price" && country === "DE").length, 2);
   for (const [index, country] of countries.entries()) {
-    const marketplace = country === "US" ? "www.chewy.com" : "www.zooplus.de";
+    const marketplaces = country === "US" ? ["www.chewy.com", "petlibro.com", "home.woot.com"] : ["www.zooplus.de"];
     const evidence = first.evidence.filter((item) => item.country === country);
     assert.ok(evidence.some(({ kind }) => kind === "demand"));
     for (const item of evidence) {
       assert.equal(item.source, "public-snapshot");
       assert.equal(item.date, "2026-12-03");
-      assert.equal(new URL(item.url).hostname, marketplace);
+      assert.ok(marketplaces.includes(new URL(item.url).hostname));
       assert.ok(item.marketScope);
       if (item.price) {
         assert.equal(item.price.currency, markets[country].currency);
-        assert.equal(new URL(item.price.shippingUrl).hostname, marketplace);
+        assert.equal(new URL(item.price.shippingUrl).hostname, new URL(item.url).hostname);
       }
     }
     const adaptation = first.markets[index].adaptations.find(({ observation }) => observation.evidenceIds
       .some((id) => evidence.some((item) => item.kind === "barrier" && item.id === id)));
     assert.ok(adaptation?.feasible);
     assert.match(adaptation.change, country === "US" ? /兼容滤芯/ : /替换泵/);
+  }
+  const backupPrice = first.evidence.find(({ id }) => id === "US-snapshot-P4");
+  assert.equal(backupPrice.price.amount, 39.99);
+  assert.equal(backupPrice.price.shippingAmount, 9.99);
+  assert.equal(evidenceLandingPrice(backupPrice.price, "USD"), null);
+  const usBackupReview = first.evidence.find(({ id }) => id === "US-snapshot-D2");
+  assert.match(usBackupReview.url, /^https:\/\/home\.woot\.com\/review\//);
+  assert.ok(first.markets[0].demand.evidenceIds.includes(usBackupReview.id));
+  for (const [id, day] of [["DE-snapshot-D1", "26.06.26"], ["DE-snapshot-B1", "24.10.26"]]) {
+    const source = first.evidence.find((item) => item.id === id);
+    assert.match(source.url, /^https:\/\/www\.zooplus\.de\/feedback\//);
+    assert.ok(source.sourceNote.includes(day));
   }
   assert.equal(upstream.mock.callCount(), 0);
 

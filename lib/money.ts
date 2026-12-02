@@ -21,7 +21,7 @@ export function calculateActualCac(spend: number | null, orders: number | null):
 }
 
 export function evidenceLandingPrice(price: EvidencePrice | undefined, currency: string): number | null {
-  if (!price || !isAmount(price.amount) || price.shipping === "unknown") return null;
+  if (!price || price.referenceOnly || !isAmount(price.amount) || price.shipping === "unknown") return null;
   const shipping = price.shipping === "included" ? 0 : price.shippingAmount;
   if (!isAmount(shipping)) return null;
   const localPrice = price.amount + shipping;
