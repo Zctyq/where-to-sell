@@ -274,7 +274,11 @@ h2[tabindex="-1"]:focus { outline: none; }
 .notice-error { color: #8b312b; background: #ffeded; }
 .product-form .notice { margin-top: 10px; }
 .proposal-panel { scroll-margin-top: 14px; }
-.proposal-panel > .button { margin-top: 19px; }
+.proposal-panel .panel-heading { margin-bottom: 14px; }
+.proposal-actions { margin-bottom: 16px; }
+.proposal-country-editor { margin-bottom: 16px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.proposal-country-editor .country-fields { margin-top: 0; }
+.proposal-panel > .notice { margin-bottom: 16px; }
 .candidate-grid, .questions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 13px; }
 .candidate-card { min-width: 0; padding: 17px; border: 1px solid var(--line); background: var(--surface); border-radius: 13px; }
 .candidate-card h3 { margin-bottom: 7px; font-size: 1.08rem; }
