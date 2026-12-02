@@ -46,6 +46,7 @@ export interface EvidencePrice {
   shippingAmount?: number;
   shippingNote?: string;
   shippingUrl?: string;
+  referenceOnly?: boolean;
   fx?: { rate: number; toCurrency: string; date: string; source?: "manual" };
 }
 
@@ -58,6 +59,7 @@ export interface Evidence {
   url: string;
   date: string;
   marketScope?: string;
+  sourceNote?: string;
   mode: SourceMode;
   source?: SearchSource;
   kind: "price" | "demand" | "barrier";

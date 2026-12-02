@@ -26,6 +26,7 @@ export function calculateProfitGap(allowance: number | null, actual: number | nu
 }
 
 export function assessEvidenceLandingPrice(price: EvidencePrice | undefined, currency: string) {
+  if (price?.referenceOnly) return { value: null, issue: "reference" } as const;
   if (!price || !isAmount(price.amount)) return { value: null, issue: "price" } as const;
   const shipping = price.shipping === "included" ? 0 : price.shippingAmount;
   if (price.shipping === "unknown" || !isAmount(shipping)) return { value: null, issue: "shipping" } as const;
