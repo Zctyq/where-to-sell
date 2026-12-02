@@ -45,7 +45,7 @@ test("Zhihu searches send the expected HTTP requests and preserve attributed lin
     assert.equal(request.searchParams.get("Count"), "7");
     assert(!request.href.includes(zhihuKey));
     assert.equal(init.method, "GET");
-    assert.equal(init.redirect, "error");
+    assert.equal(init.redirect, "manual");
     assert.equal(headers.get("Authorization"), `Bearer ${zhihuKey}`);
     assert.equal(headers.get("Content-Type"), "application/json");
     const timestamp = Number(headers.get("X-Request-Timestamp"));
@@ -65,8 +65,29 @@ test("local search selects Zhihu over Tavily and supports Tavily-only configurat
   assert.deepEqual(fetch.mock.calls.map(({ arguments: [url] }) => new URL(url).hostname), ["developer.zhihu.com", "api.tavily.com"]);
   const [, tavilyRequest] = fetch.mock.calls[1].arguments;
   assert.equal(tavilyRequest.method, "POST");
+  assert.equal(tavilyRequest.redirect, "manual");
   assert.equal(new Headers(tavilyRequest.headers).get("Authorization"), `Bearer ${tavilyKey}`);
   assert.equal(JSON.parse(tavilyRequest.body).query, query);
+});
+
+test("authenticated search requests reject redirects without following or parsing them", async (context) => {
+  const zhihuPayload = await zhihuResults().json();
+  const tavilyPayload = { results: [{ url: "https://example.com/fan", title: "Desk fan", content: "USD 35, including shipping" }] };
+  const fetch = context.mock.method(globalThis, "fetch", async (url) => {
+    const payload = new URL(url).hostname === "developer.zhihu.com" ? zhihuPayload : tavilyPayload;
+    return Response.json(payload, { status: 307, headers: { Location: "https://redirect.example/search" } });
+  });
+  const tavily = providerConfig({ OPENAI_API_KEY: "test-model-key", TAVILY_API_KEY: tavilyKey });
+
+  await assert.rejects(searchZhihuWeb(zhihuKey, query), /返回 HTTP 307/);
+  await assert.rejects(searchLocal(tavily, query), /返回 HTTP 307/);
+
+  assert.deepEqual(fetch.mock.calls.map(({ arguments: [url, init] }) => [
+    new URL(url).hostname, init.redirect, new Headers(init.headers).get("Authorization"),
+  ]), [
+    ["developer.zhihu.com", "manual", `Bearer ${zhihuKey}`],
+    ["api.tavily.com", "manual", `Bearer ${tavilyKey}`],
+  ]);
 });
 
 test("a successful empty Zhihu search returns an empty list", async (context) => {

@@ -52,7 +52,7 @@ function post(service: Service, endpoint: string, key: string, body: object, tim
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(timeout),
-    redirect: "error",
+    redirect: "manual",
     cache: "no-store",
   }));
 }
@@ -131,7 +131,7 @@ async function searchZhihu(key: string, query: string, source: "zhihu-web" | "zh
       "Content-Type": "application/json",
     },
     signal: AbortSignal.timeout(14000),
-    redirect: "error",
+    redirect: "manual",
     cache: "no-store",
   }));
   try {
