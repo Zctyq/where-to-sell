@@ -1,7 +1,7 @@
 export type SampleId = "fan" | "backpack";
 export type DataMode = "demo" | "manual" | "live";
 export type SourceMode = DataMode;
-export type SearchSource = "zhihu-web" | "zhihu-community" | "tavily";
+export type SearchSource = "zhihu-web" | "zhihu-community" | "tavily" | "public-snapshot";
 export type Verdict = "trial" | "adjust" | "research";
 
 export interface SellingPoint {
@@ -44,6 +44,8 @@ export interface EvidencePrice {
   currency: string;
   shipping: "included" | "excluded" | "unknown";
   shippingAmount?: number;
+  shippingNote?: string;
+  shippingUrl?: string;
   fx?: { rate: number; toCurrency: string; date: string };
 }
 
@@ -55,6 +57,7 @@ export interface Evidence {
   quote: string;
   url: string;
   date: string;
+  marketScope?: string;
   mode: SourceMode;
   source?: SearchSource;
   kind: "price" | "demand" | "barrier";
@@ -102,6 +105,7 @@ export interface Proposal {
   questions: Question[];
   candidates: Candidate[];
   mode: DataMode;
+  productName?: string;
 }
 
 export interface Analysis extends Proposal {

@@ -8,27 +8,34 @@ export class ProviderError extends Error {
   }
 }
 
-export interface ProviderConfig {
-  modelKey: string;
-  model: string;
-  modelBase: string;
+export interface SearchConfig {
   searchKey?: string;
   searchBase: string;
   zhihuKey?: string;
 }
 
-export function providerConfig(env: Record<string, string | undefined> = process.env): ProviderConfig | null {
-  const modelKey = env.OPENAI_API_KEY?.trim();
+export interface ProviderConfig extends SearchConfig {
+  modelKey: string;
+  model: string;
+  modelBase: string;
+}
+
+export function searchConfig(env: Record<string, string | undefined>): SearchConfig | null {
   const searchKey = env.TAVILY_API_KEY?.trim();
   const zhihuKey = env.ZHIHU_ACCESS_SECRET?.trim();
-  if (!modelKey || (!searchKey && !zhihuKey)) return null;
+  if (!searchKey && !zhihuKey) return null;
+  return { searchKey, searchBase: env.TAVILY_BASE_URL?.trim() || "https://api.tavily.com", zhihuKey };
+}
+
+export function providerConfig(env: Record<string, string | undefined> = process.env): ProviderConfig | null {
+  const modelKey = env.OPENAI_API_KEY?.trim();
+  const research = searchConfig(env);
+  if (!modelKey || !research) return null;
   return {
+    ...research,
     modelKey,
     model: env.OPENAI_MODEL?.trim() || "gpt-4.1-mini",
     modelBase: env.OPENAI_BASE_URL?.trim() || "https://api.openai.com/v1",
-    searchKey,
-    searchBase: env.TAVILY_BASE_URL?.trim() || "https://api.tavily.com",
-    zhihuKey,
   };
 }
 
@@ -163,8 +170,12 @@ export function searchZhihuWeb(key: string, query: string): Promise<SearchHit[]>
   return searchZhihu(key, query, "zhihu-web");
 }
 
-export async function searchLocal(config: ProviderConfig, query: string): Promise<SearchHit[]> {
+export async function searchLocal(config: SearchConfig, query: string): Promise<SearchHit[]> {
   if (config.zhihuKey) return searchZhihuWeb(config.zhihuKey, query);
+  return searchTavily(config, query);
+}
+
+export async function searchTavily(config: SearchConfig, query: string): Promise<SearchHit[]> {
   if (!config.searchKey) throw new ProviderError("检索", "缺少服务端密钥");
   const result = await post("检索", `${config.searchBase.replace(/\/+$/, "")}/search`, config.searchKey, {
     query,

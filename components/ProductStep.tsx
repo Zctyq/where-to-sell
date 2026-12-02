@@ -67,7 +67,7 @@ export default function ProductStep(props: Props) {
         <form className="product-form" onSubmit={submit}>
           <fieldset disabled={Boolean(busy)} className="form-fields">
             <div className="field-line">
-              <label>商品名称 <span className="required">*</span><input required maxLength={100} placeholder="例如：宠物饮水器" value={product.name}
+              <label>商品名称 <span className="required">*</span><input id="product-name" required maxLength={100} placeholder="例如：宠物饮水器" value={product.name}
                 onChange={(event) => onProduct({ ...product, name: event.target.value }, "profile")} /></label>
               <label>主要用途<input maxLength={300} placeholder="例如：在家为猫狗提供流动饮水" value={product.use}
                 onChange={(event) => onProduct({ ...product, use: event.target.value }, "profile")} /></label>
@@ -111,10 +111,10 @@ export default function ProductStep(props: Props) {
                       next[index] = event.target.value;
                       return next;
                     })}>
-                      <option value="">自动推荐</option>
+                      <option value="">未选择</option>
                       {countryOptions.map((item) => <option value={item.code} key={item.code}>{item.name}</option>)}
                     </select></label>)}
-                    <p>选择 1–3 个国家，空位由系统补齐。</p>
+                    <p>可自选 1–3 个国家。全部留空时，系统会推荐 3 个。</p>
                   </div>}
                 </div>
               </div>
@@ -132,6 +132,7 @@ export default function ProductStep(props: Props) {
           <Upload image={image} onImage={onImage} />
           <div className="sample-box">
             <h3>可用样例</h3>
+            <a className="sample-case-link" href="/cases/pet-water-fountain.html" target="_blank" rel="noreferrer">查看宠物饮水器真实案例</a>
             {samples.map((sample) => <button type="button" key={sample.id} disabled={Boolean(busy)}
               aria-pressed={product.sampleId === sample.id} className="sample-card" onClick={() => { setCountryDraft([]); setCountriesOpen(false); onSample(sample); }}>
               <img src={sample.image} alt="" /><span><strong>{sample.label}</strong><small>{sample.description}</small></span>
@@ -141,9 +142,9 @@ export default function ProductStep(props: Props) {
         </aside>
       </div>
     </section>
-    {proposal && <section className="work-panel proposal-panel" id="candidate-plan">
-      <div className="panel-heading"><div><h2 tabIndex={-1}>确认要比较的市场</h2><p>下方是本次候选市场。了解更多商品细节，也能帮你判断当地需求。</p></div><span className={`badge mode-${proposal.mode}`}>{modeLabel[proposal.mode]}</span></div>
-      <div className="candidate-grid">
+    {proposal && <section className="work-panel proposal-panel" id="candidate-plan" aria-busy={busy === "research"}>
+      <div className="panel-heading"><div><h2 tabIndex={-1}>确认要比较的市场</h2><p>下方是本次候选市场。了解更多商品细节，也能帮你判断当地需求。</p></div>{proposal.mode !== "manual" && <span className={`badge mode-${proposal.mode}`}>{modeLabel[proposal.mode]}</span>}</div>
+      <div className={`candidate-grid market-count-${proposal.candidates.length}`}>
         {proposal.candidates.map((candidate) => <article className="candidate-card" key={candidate.country}>
           <h3>{candidate.name} <span>{candidate.country}</span></h3>
           <p>{candidate.reason}</p><p className="candidate-focus"><strong>研究重点</strong> {candidate.researchFocus}</p>
