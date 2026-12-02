@@ -4,7 +4,7 @@ export function loginPage(invalid: boolean): Response {
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>登录工作台 · 这款卖哪儿？</title>
+  <title>登录工作台 · 择港</title>
   <link rel="icon" href="/favicon.ico">
   <style>
     :root {
@@ -246,7 +246,7 @@ export function loginPage(invalid: boolean): Response {
 </head>
 <body>
   <header class="masthead">
-    <div class="masthead-inner"><span class="brand-icon" aria-hidden="true">✳</span><span>这款卖哪儿？</span></div>
+    <div class="masthead-inner"><span class="brand-icon" aria-hidden="true">✳</span><span>择港</span></div>
   </header>
   <main class="login-shell" aria-labelledby="login-title">
     <div class="login-card">

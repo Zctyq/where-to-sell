@@ -295,7 +295,7 @@ export default function Workbench() {
 
   return <>
     <header className="site-header"><div className="site-header-inner">
-      <div className="wordmark"><span className="brand-icon" aria-hidden>✳</span><span>这款卖哪儿？</span></div>
+      <div className="wordmark"><span className="brand-icon" aria-hidden>✳</span><span>择港</span></div>
       <span className="header-caption">出海试卖工作台</span>
       <span className="header-event">知乎黑客松 S3 · AI × 出海</span>
       <form className="header-logout" method="post" action="/api/session/logout">
@@ -304,7 +304,7 @@ export default function Workbench() {
     </div></header>
     <main className="workbench">
       <section className="hero" aria-labelledby="workbench-title">
-        <div className="hero-content"><p className="hero-kicker">跨境商品 · 市场验证</p><h1 id="workbench-title">这款卖哪儿？</h1>
+        <div className="hero-content"><p className="hero-kicker">跨境商品 · 市场验证</p><h1 id="workbench-title">择港</h1>
           <p>找到首个试卖市场，算清每单利润，做出当地语言广告。</p></div>
         <div className="hero-art" aria-hidden><div className="orb orb-outer" /><div className="orb orb-middle" /><div className="orb orb-inner" /><span className="orb-pin">✳</span><span className="orb-spark" /></div>
       </section>
@@ -337,7 +337,7 @@ export default function Workbench() {
         {ready && plan.step === 2 && <button type="button" className="button button-secondary" onClick={() => goTo(1)}>返回市场比较</button>}
       </div>
     </main>
-    <footer className="site-footer"><strong>这款卖哪儿？</strong><span>最近一次方案保存在当前浏览器。</span></footer>
+    <footer className="site-footer"><strong>择港</strong><span>最近一次方案保存在当前浏览器。</span></footer>
     {ready && <datalist id="currency-codes">{Intl.supportedValuesOf("currency").map((currency) => <option key={currency} value={currency} />)}</datalist>}
     {detail && <DetailDialog detail={detail} onClose={() => setDetails([])} canGoBack={details.length > 1} onBack={() => setDetails((current) => current.slice(0, -1))}>
       {detail.type === "finding" && <><h2 id="detail-title">{detail.title}</h2><p>{detail.finding.text}</p>{evidenceItems(detail.finding.evidenceIds)}</>}
