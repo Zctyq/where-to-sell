@@ -250,9 +250,10 @@ const evidenceSaveMessage = {
 
 interface Props {
   analysis: Analysis;
-  initialCountry?: string;
+  comparisonCountry?: string;
   productName: string;
   onNewProduct: () => void;
+  onInspect: (country: string) => void;
   actualAdCosts: Record<string, number | null>;
   onActualAdCost: (country: string, actual: number | null) => void;
   onCosts: (country: string, patch: Partial<Costs>, checkoutPrice?: number | null) => void;
@@ -434,7 +435,7 @@ function MarketResult({ assessment, evidence, selected, recommendation, actual, 
   </article>;
 }
 
-export default function MarketStep({ analysis, productName, onNewProduct, initialCountry, actualAdCosts, onActualAdCost, onCosts, onAddEvidence, onUpdateQuotes, evidenceSave, onEvidence, onFinding, onChoose, onBack }: Props) {
+export default function MarketStep({ analysis, productName, onNewProduct, onInspect, comparisonCountry, actualAdCosts, onActualAdCost, onCosts, onAddEvidence, onUpdateQuotes, evidenceSave, onEvidence, onFinding, onChoose, onBack }: Props) {
   const { markets, evidence } = analysis;
   const comparison = compareMarkets(analysis);
   const analysisModeLabel = analysis.mode === "manual" && evidence.some(({ source }) => source === "public-snapshot")
@@ -480,8 +481,11 @@ export default function MarketStep({ analysis, productName, onNewProduct, initia
     return true;
   };
 
-  const [selectedCountry, setSelectedCountry] = useState(() => initialCountry || preferred?.candidate.country || markets[0]?.candidate.country);
-  const activeMarket = markets.find(({ candidate }) => candidate.country === selectedCountry) ?? preferred ?? markets[0];
+  const activeMarket = markets.find(({ candidate }) => candidate.country === comparisonCountry) ?? preferred ?? markets[0];
+  const activeCountry = activeMarket?.candidate.country;
+  useEffect(() => {
+    if (activeCountry && activeCountry !== comparisonCountry) onInspect(activeCountry);
+  }, [activeCountry, comparisonCountry, onInspect]);
   const recommendation = <Recommendation comparison={comparison} quoteUpdate={quoteUpdate} />;
   return <>
     <section className="work-panel market-comparison">
@@ -497,7 +501,7 @@ export default function MarketStep({ analysis, productName, onNewProduct, initia
               <input className="visually-hidden" type="radio" name="comparison-market" value={candidate.country}
                 checked={activeMarket.candidate.country === candidate.country}
                 onChange={() => {
-                  setSelectedCountry(candidate.country);
+                  onInspect(candidate.country);
                   setQuoteUpdate("");
                 }} />
               <span className="market-option-body">

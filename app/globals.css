@@ -22,7 +22,7 @@ button { cursor: pointer; touch-action: manipulation; }
 button:disabled { cursor: default; }
 a { color: var(--brand-dark); }
 :focus-visible { outline: 3px solid var(--brand); outline-offset: 3px; }
-h2[tabindex="-1"]:focus { outline: none; }
+:is(h1, h2)[tabindex="-1"]:focus { outline: none; }
 .visually-hidden {
   position: absolute;
   width: 1px;
@@ -110,6 +110,9 @@ h2[tabindex="-1"]:focus { outline: none; }
 .opening-workbench { padding: 24px; color: var(--muted); }
 .step-anchor { scroll-margin-top: 12px; display: grid; gap: 16px; }
 .step-content { display: grid; min-width: 0; gap: 16px; animation: step-appear 180ms cubic-bezier(.2,.7,.3,1) both; }
+.step-edit-fields { display: grid; min-inline-size: 0; gap: 16px; margin: 0; padding: 0; border: 0; }
+.step-empty { padding-block: clamp(28px, 5vw, 58px); }
+.step-empty .panel-heading p { max-width: 36em; }
 .step-back { justify-self: start; }
 @keyframes step-appear {
   from { opacity: .6; transform: translateY(6px); }
@@ -138,9 +141,11 @@ h2[tabindex="-1"]:focus { outline: none; }
   border: 0;
   border-radius: 9px;
   text-align: left;
+  -webkit-tap-highlight-color: transparent;
 }
 .step-tab.is-current { background: var(--lavender); color: var(--brand-dark); }
 .step-tab:not(:disabled):not(.is-current):hover { background: var(--surface); color: var(--ink); }
+.step-tab:not(:disabled):active { background: var(--lavender); color: var(--brand-dark); }
 .step-number { flex: 0 0 32px; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 8px; background: var(--surface); color: var(--muted); font-size: .86rem; font-weight: 720; font-variant-numeric: tabular-nums; }
 .is-current .step-number { color: white; background: var(--brand); }
 .is-past .step-number { color: var(--brand); background: var(--lavender); }
