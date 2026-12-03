@@ -1,7 +1,7 @@
 {
   "name": "BatchHop",
-  "icon": "/brand/cargo-bow.svg",
+  "icon": "/brand/batchhop-container.svg",
   "wordmark": "/brand/batchhop-wordmark.svg",
-  "favicon": "/favicon.ico",
-  "touchIcon": "/brand/cargo-512.png"
+  "favicon": "/favicon.ico?mark=container",
+  "touchIcon": "/brand/batchhop-container-512.png"
 }
