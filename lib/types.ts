@@ -123,47 +123,6 @@ export interface AnalyzeRequest {
   forceManual?: boolean;
 }
 
-export interface CreativeRequest {
-  product: Product;
-  market: Market;
-  mode: DataMode;
-  evidence: Evidence[];
-  selectedBenefitIds: string[];
-  headlineBenefitIds?: [string, string];
-  language: string;
-  channel: string;
-}
-
-export interface CreativeVariant {
-  headline: string;
-  headlineZh: string;
-  benefitId?: string;
-}
-
-export interface ClaimReference {
-  benefitId: string;
-  text: string;
-  evidenceIds: string[];
-}
-
-export interface CreativeResult {
-  mode: DataMode;
-  variants: [CreativeVariant, CreativeVariant];
-  body: string;
-  bodyZh: string;
-  cta: string;
-  ctaZh: string;
-  claims: ClaimReference[];
-  plan: {
-    audience: string;
-    channel: string;
-    reason: string;
-    budget: number;
-    currency: string;
-    metrics: string[];
-  };
-}
-
 export interface Sample {
   id: SampleId;
   label: string;

@@ -15,11 +15,6 @@ export function calculateAdAllowance(costs: Costs): number | null {
   return roundMoney(revenue - deductions.reduce((total, amount) => total + amount, 0));
 }
 
-export function calculateActualCac(spend: number | null, orders: number | null): number | null {
-  if (!isAmount(spend) || !isAmount(orders) || !Number.isInteger(orders) || orders === 0) return null;
-  return roundMoney(spend / orders);
-}
-
 export function calculateProfitGap(allowance: number | null, actual: number | null): number | null {
   if (allowance === null || !Number.isFinite(allowance) || !isAmount(actual)) return null;
   return roundMoney(allowance - actual);

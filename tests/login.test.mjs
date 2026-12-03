@@ -63,7 +63,7 @@ test("anonymous workbench and research APIs require login but the login form is 
   const root = await request("/");
   assert.ok([303, 307].includes(root.status));
   assert.equal(redirectPath(root), "/login");
-  for (const path of ["/api/analyze", "/api/creative", "/api/zhihu/search"]) {
+  for (const path of ["/api/analyze", "/api/zhihu/search"]) {
     const response = await request(path, { method: "POST", body: "{}" });
     assert.equal(response.status, 401, path);
   }
@@ -95,6 +95,9 @@ test("configured login grants the workbench and rejects incorrect credentials", 
   });
   assert.equal(analysis.status, 200);
   assert.equal((await analysis.json()).mode, "manual");
+
+  const retiredCreative = await request("/api/creative", { method: "POST", headers: { Cookie: cookie } });
+  assert.equal(retiredCreative.status, 404);
 
   for (const rejected of [await login("welcome", `${credentials.WORKBENCH_PASSWORD}-wrong`), await login("wrong-test-user")]) {
     assert.equal(rejected.status, 303);

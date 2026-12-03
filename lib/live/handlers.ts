@@ -1,9 +1,7 @@
-import { demoAnalyze, demoCreative, demoPropose } from "../demo";
-import { supportsDemoLanguage } from "../demo-creative";
+import { demoAnalyze, demoPropose } from "../demo";
 import { liveAnalyze, livePropose } from "./analysis";
-import { liveCreative } from "./creative";
 import { ProviderError, providerConfig, searchConfig } from "./providers";
-import { analyzeInput, creativeInput, errorResponse } from "./requests";
+import { analyzeInput, errorResponse } from "./requests";
 import { withReviewedSnapshot } from "./reviewed-snapshot";
 import { withStorefrontPrices } from "./storefront";
 
@@ -37,20 +35,6 @@ export async function handleAnalyze(request: Request, env: ServiceEnvironment = 
     }
     if (forceManual) return Response.json(result);
     return Response.json(await withStorefrontPrices(withReviewedSnapshot(result, product), product));
-  } catch (error) {
-    return errorResponse(error);
-  }
-}
-
-export async function handleCreative(request: Request, env: ServiceEnvironment = process.env): Promise<Response> {
-  try {
-    const input = await creativeInput(request);
-    const config = providerConfig(env);
-    if (config && input.mode === "live") return Response.json(await liveCreative(config, input));
-    if (!supportsDemoLanguage(input.language)) {
-      return Response.json({ error: "离线模板暂不支持该语言，请选择其他广告语言。", retryable: false }, { status: 400 });
-    }
-    return Response.json(demoCreative(input));
   } catch (error) {
     return errorResponse(error);
   }

@@ -232,5 +232,3 @@ export function demoAnalyze(product: Product, countries?: string[], proposal?: P
   });
   return { ...proposed, mode: fixture ? "demo" : "manual", markets, evidence };
 }
-
-export { demoCreative } from "./demo-creative";

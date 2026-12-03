@@ -11,6 +11,7 @@ interface Props {
   samples: Sample[];
   proposal: Proposal | null;
   countries: string[];
+  demoPreview: boolean;
   busy: string;
   error: { phase: "propose" | "research"; message: string } | null;
   onProduct: (product: Product, update: "profile" | "numbers" | "answer" | "planned") => void;
@@ -91,7 +92,9 @@ export default function ProductStep(props: Props) {
 
   return <>
     <section className="work-panel">
-      <div className="panel-heading"><div><h2 tabIndex={-1}>准备商品资料</h2><p>{product.sampleId ? "已载入样例，可直接找候选市场，也可以调整资料。" : "先填写商品名称。补充用途和卖点，比较会更具体。"}</p></div>
+      <div className="panel-heading"><div><h2 tabIndex={-1}>准备商品资料</h2><p>{props.demoPreview
+        ? "当前使用演示报价和买家反馈。自选国家或切换到在线调研，可查找其他资料。"
+        : product.sampleId ? "已载入样例，可直接找候选市场，也可以调整资料。" : "先填写商品名称。补充用途和卖点，比较会更具体。"}</p></div>
       </div>
       <div className="product-layout">
         <form className="product-form" onSubmit={submit}>
@@ -142,6 +145,7 @@ export default function ProductStep(props: Props) {
             {hasDuplicate && <p className="notice notice-error" role="status">自选国家有重复，请展开补充资料并更换。</p>}
             <div className="form-actions">
               <button disabled={hasDuplicate} type="submit" className="button button-primary">{busy === "propose" ? "正在寻找候选市场…" : "找候选市场"}</button>
+              {props.demoPreview && !requestedCountries.length && <button type="button" className="text-button" onClick={() => onPropose([], false)}>切换到在线调研</button>}
               {error?.phase === "propose" && !editor && <button type="button" className="button button-secondary" onClick={() => onPropose(requestedCountries, true)}>继续使用离线数据</button>}
             </div>
           </fieldset>

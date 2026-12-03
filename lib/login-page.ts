@@ -341,7 +341,7 @@ export function loginPage(invalid: boolean): Response {
       <aside class="preview" aria-labelledby="preview-title">
         <div>
           <h2 class="preview-title" id="preview-title">先找好市场，<br>再开始试卖</h2>
-          <p class="preview-description"><span>比较当地报价和需求，</span><span>为选定市场准备广告。</span></p>
+          <p class="preview-description"><span>核对当地买家需求和含运报价，</span><span>算清一单能赚多少。</span></p>
         </div>
         <figure class="preview-product">
           <img src="/sample-fan.webp" alt="" width="1080" height="1080">

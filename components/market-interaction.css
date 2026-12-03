@@ -302,9 +302,9 @@
 }
 
 .market-next {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
   gap: 14px;
   padding: 12px 14px;
   border: 1px solid var(--market-neutral-line);
@@ -312,31 +312,13 @@
   background: var(--market-neutral-paper);
 }
 
-.market-allowance {
-  display: grid;
-  min-width: 0;
+.market-next .market-economics {
+  padding: 0;
+  border-top: 0;
 }
 
-.market-allowance span {
-  color: var(--market-secondary);
-  font-size: .78rem;
-  font-weight: 650;
-}
-
-.market-allowance output {
-  color: var(--market-ink);
-  font-size: 1.22rem;
-  font-weight: 750;
-  font-variant-numeric: tabular-nums;
-}
-
-.market-allowance-negative :is(output, small) {
-  color: #8b302f;
-}
-
-.market-next .button {
-  flex-shrink: 0;
-  min-height: 44px;
+.market-next-action h4 {
+  margin-bottom: 8px;
 }
 
 .market-result-details {
@@ -418,12 +400,7 @@
   .market-next {
     padding: 10px;
     gap: 8px;
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .market-next .button {
-    align-self: stretch;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

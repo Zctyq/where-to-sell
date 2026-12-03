@@ -39,7 +39,7 @@ for (const file of await readdir("public", { recursive: true })) {
 const html = `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${brand.name}｜出海试卖工作台</title>
-<meta name="description" content="比较海外市场、核算试卖利润，并为选定市场制作广告。">
+<meta name="description" content="梳理商品资料，比较海外需求、竞品到手价与每单利润，决定先去哪里试卖。">
 <link rel="icon" href="${brand.favicon}">
 <link rel="apple-touch-icon" href="${brand.touchIcon}">
 <link rel="stylesheet" href="${workbenchPaths[".css"]}"></head>

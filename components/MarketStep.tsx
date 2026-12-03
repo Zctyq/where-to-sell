@@ -20,6 +20,14 @@ const costsFields = [
 ] as const;
 
 const verdictLabel = { trial: "可小额试卖", adjust: "先调整条件", research: "补证据后再判断" };
+const nextActionByIssue = {
+  "nonpositive-allowance": "检查每单实收和履约成本，调整后重新核对是否还有获客预算。",
+  "missing-costs": "在「调整售价、运费与成本」中补齐每单费用和目标利润，再核算可承受的获客成本。",
+  "missing-demand": "找一条当地买家描述使用场景的原文，核对是否适用于这件商品，并把链接保存到需求证据。",
+  "missing-checkout": "填写买家的预计含运到手价，与本地同类商品比较。",
+  "missing-comparable": "补齐同规格商品的价格、运费和必要的带日期汇率，让报价参与比较。",
+  "above-comparable-range": "预计到手价已高于当地可比报价。先核对规格和配送口径，再评估售价或履约方式。",
+};
 const percent = new Intl.NumberFormat("zh-CN", { style: "percent", maximumFractionDigits: 2 });
 
 function Recommendation({ comparison, quoteUpdate }: { comparison: ReturnType<typeof compareMarkets>; quoteUpdate: string }) {
@@ -59,7 +67,7 @@ function Recommendation({ comparison, quoteUpdate }: { comparison: ReturnType<ty
             <p>{preferred.market.reversal}</p>
           </div>
         </details>
-      </> : <><h3>暂缓确认首选市场</h3><p>补齐下方缺项或调整成本及售价后，页面会重新判断。仍可选择市场制作素材。</p></>}
+      </> : <><h3>暂缓确认首选市场</h3><p>补齐当地证据或更新成本及售价后，页面会重新比较候选市场。</p></>}
       <div aria-live="polite" aria-atomic="true">{quoteUpdate && <p className="quote-update">{quoteUpdate}</p>}</div>
     </div>
   </section>;
@@ -262,11 +270,10 @@ interface Props {
   evidenceSave: EvidenceSaveStatus | null;
   onEvidence: (id: string) => void;
   onFinding: (title: string, finding: Finding) => void;
-  onChoose: (country: string) => void;
   onBack: () => void;
 }
 
-type MarketResultProps = Pick<Props, "onCosts" | "onAddEvidence" | "onUpdateQuotes" | "evidenceSave" | "onEvidence" | "onFinding" | "onChoose"> & {
+type MarketResultProps = Pick<Props, "onCosts" | "onAddEvidence" | "onUpdateQuotes" | "evidenceSave" | "onEvidence" | "onFinding"> & {
   assessment: ReturnType<typeof compareMarkets>["assessments"][number];
   evidence: Evidence[];
   selected: boolean;
@@ -275,7 +282,7 @@ type MarketResultProps = Pick<Props, "onCosts" | "onAddEvidence" | "onUpdateQuot
   onActual: (actual: number | null) => void;
 };
 
-function MarketResult({ assessment, evidence, selected, recommendation, actual, onActual, onCosts, onAddEvidence, onUpdateQuotes, evidenceSave, onEvidence, onFinding, onChoose }: MarketResultProps) {
+function MarketResult({ assessment, evidence, selected, recommendation, actual, onActual, onCosts, onAddEvidence, onUpdateQuotes, evidenceSave, onEvidence, onFinding }: MarketResultProps) {
   const [evidenceForm, setEvidenceForm] = useState<{ imported?: ZhihuResult } | null>(null);
   const [editingQuote, setEditingQuote] = useState<string | null>(null);
   const [showSearch, setShowSearch] = useState(false);
@@ -384,7 +391,10 @@ function MarketResult({ assessment, evidence, selected, recommendation, actual, 
     {selected && recommendation}
     <div className="market-next">
       <AdBudget market={market} allowance={allowance} actual={actual} onActual={onActual} />
-      <button className="button button-primary" type="button" disabled={saving} onClick={() => onChoose(candidate.country)}>为{candidate.name}制作广告</button>
+      <section className="market-next-action">
+        <h4>{candidate.name}的下一步</h4>
+        <p>{nextActionByIssue[assessment.issues[0]] ?? "试卖前按收货邮编确认单件配送费。用首批订单的实际获客成本，复核每单能否达到目标利润。"}</p>
+      </section>
     </div>
     <div className="market-result-details">
       <div className="market-result-context">
@@ -435,7 +445,7 @@ function MarketResult({ assessment, evidence, selected, recommendation, actual, 
   </article>;
 }
 
-export default function MarketStep({ analysis, productName, onNewProduct, onInspect, comparisonCountry, actualAdCosts, onActualAdCost, onCosts, onAddEvidence, onUpdateQuotes, evidenceSave, onEvidence, onFinding, onChoose, onBack }: Props) {
+export default function MarketStep({ analysis, productName, onNewProduct, onInspect, comparisonCountry, actualAdCosts, onActualAdCost, onCosts, onAddEvidence, onUpdateQuotes, evidenceSave, onEvidence, onFinding, onBack }: Props) {
   const { markets, evidence } = analysis;
   const comparison = compareMarkets(analysis);
   const analysisModeLabel = analysis.mode === "manual" && evidence.some(({ source }) => source === "public-snapshot")
@@ -519,7 +529,7 @@ export default function MarketStep({ analysis, productName, onNewProduct, onInsp
           selected={activeMarket === assessment.market} recommendation={recommendation} actual={actualAdCosts[assessment.market.candidate.country] ?? null}
           onActual={(value) => onActualAdCost(assessment.market.candidate.country, value)}
           onCosts={updateCosts} onAddEvidence={addEvidence} onUpdateQuotes={updateQuotes} evidenceSave={evidenceSave}
-          onEvidence={onEvidence} onFinding={onFinding} onChoose={onChoose} />)}
+          onEvidence={onEvidence} onFinding={onFinding} />)}
       </> : <>{recommendation}<p className="notice notice-info">还没有可比较的市场。请返回商品资料，重新选择候选市场。</p></>}
     </section>
     <div className="form-actions">

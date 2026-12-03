@@ -1,11 +1,10 @@
-import { handleAnalyze, handleCreative } from "../lib/live/handlers";
+import { handleAnalyze } from "../lib/live/handlers";
 import { handleZhihuSearch } from "../lib/live/zhihu-search";
 import { handleLogin, handleLogout, hasSession } from "../lib/auth";
 import { protectedApi, redirectTo, showLogin } from "../lib/access-routes";
 
 const routes = new Map([
   ["/api/analyze", handleAnalyze],
-  ["/api/creative", handleCreative],
   ["/api/zhihu/search", handleZhihuSearch],
 ]);
 

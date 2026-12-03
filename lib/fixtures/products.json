@@ -180,7 +180,7 @@
         "demand": "演示反馈把笔电分装和小物整理视为日用需求。",
         "obstacleQuote": "I need to see what fits and what the delivered price actually is.",
         "obstacle": "用户希望看到可装物品、尺寸单位和到手价。",
-        "rationale": "现有隔层方便做广告实拍；先验证价差是否足以覆盖配送和退货。",
+        "rationale": "先核对笔电隔层的适配尺寸和同类背包到手价，再确认售价能否覆盖配送和退货。",
         "reversal": "若可用本地仓降低最后一公里和退货成本，可重新比较。",
         "priceSamples": [
           ["18 L 日用笔电双肩包", 34.99, "$34.99 delivered for the 18 L laptop daypack."],
