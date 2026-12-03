@@ -11,6 +11,7 @@ const routes = new Map([
 
 type Asset = { mime: string; base64: string };
 declare const SITE_ASSETS: Record<string, Asset>;
+declare const SITE_ASSET_ALIASES: Record<string, string>;
 
 export default {
   async fetch(request: Request, env: Record<string, string | undefined>) {
@@ -29,13 +30,16 @@ export default {
       if (request.method !== "POST") return new Response(null, { status: 405, headers: { Allow: "POST" } });
       return protectedApi(request, env, handler);
     }
-    const asset = Object.hasOwn(SITE_ASSETS, pathname) ? SITE_ASSETS[pathname] : null;
+    const isAlias = Object.hasOwn(SITE_ASSET_ALIASES, pathname);
+    const assetPath = isAlias ? SITE_ASSET_ALIASES[pathname] : pathname;
+    const asset = Object.hasOwn(SITE_ASSETS, assetPath) ? SITE_ASSETS[assetPath] : null;
     if (!asset || (request.method !== "GET" && request.method !== "HEAD")) return new Response("Not found", { status: 404 });
     if (pathname === "/" && !await hasSession(request.headers.get("Cookie"), env)) return redirectTo("/login");
     const body = request.method === "HEAD" ? null : Uint8Array.from(atob(asset.base64), (character) => character.charCodeAt(0));
+    const cacheControl = isAlias ? "no-cache" : "public, max-age=300";
     return new Response(body, { headers: {
       "Content-Type": asset.mime,
-      "Cache-Control": pathname === "/" ? "private, no-store" : "public, max-age=300",
+      "Cache-Control": pathname === "/" ? "private, no-store" : cacheControl,
       "X-Content-Type-Options": "nosniff",
     } });
   },

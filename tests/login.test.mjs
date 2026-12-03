@@ -22,7 +22,7 @@ for (const [path, data] of sampleImages) assets[path] = { mime: "image/webp", ba
 const bundle = await build({
   entryPoints: [fileURLToPath(new URL("../deploy/worker.ts", import.meta.url))],
   bundle: true, format: "esm", target: "es2022", write: false,
-  define: { SITE_ASSETS: JSON.stringify(assets) },
+  define: { SITE_ASSETS: JSON.stringify(assets), SITE_ASSET_ALIASES: "{}" },
 });
 const { default: worker } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].contents).toString("base64")}`);
 
