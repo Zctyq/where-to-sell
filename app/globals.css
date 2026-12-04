@@ -81,6 +81,17 @@ a { color: var(--brand-dark); }
 .start-action { display: grid; align-content: start; justify-items: stretch; gap: 8px; }
 .start-action .button { justify-content: flex-start; min-height: 54px; gap: 10px; padding: 10px 16px; font-size: 1rem; }
 .start-action p { color: var(--muted); font-size: .875rem; padding-inline: 2px; }
+.start-case-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 44px;
+  max-width: 100%;
+  margin-top: 12px;
+  font-size: .925rem;
+  font-weight: 650;
+  text-underline-offset: 3px;
+}
 .start-play { width: 14px; height: 14px; background: currentColor; clip-path: polygon(13% 1%, 100% 50%, 13% 99%); }
 .start-plus { font-size: 1.22rem; line-height: 1; }
 .start-visual {
@@ -292,16 +303,8 @@ a { color: var(--brand-dark); }
 .candidate-card small { display: block; margin-top: 7px; color: var(--muted); overflow-wrap: anywhere; }
 .subheading { margin-top: 20px; margin-bottom: 4px; }
 .field-note { font-size: .88rem; color: var(--muted); font-weight: 450; }
+.supplier-text-help { margin-top: -6px; }
 .questions { margin-top: 10px; }
-.recommendation { display: flex; gap: 14px; align-items: start; padding: 17px; margin-bottom: 22px; background: #f0ebfd; border-radius: 14px; }
-.recommendation-icon { display: grid; place-items: center; flex: 0 0 37px; height: 37px; border-radius: 10px; background: var(--lavender); color: var(--brand-dark); }
-.recommendation small { font-size: .88rem; font-weight: 700; color: var(--brand-dark); }
-.recommendation h3 { margin: 2px 0 4px; font-size: 1.24rem; }
-.recommendation p { line-height: 1.55; }
-.recommendation-content { min-width: 0; flex: 1; }
-.recommendation-changes { margin-top: 6px; border-radius: 10px; font-size: .91rem; }
-.recommendation-changes > summary { display: list-item; padding-block: 11px; color: #493573; cursor: pointer; font-weight: 680; }
-.recommendation-changes > div { display: grid; gap: 4px; padding: 10px 13px; border-radius: 10px; background: #fff9; }
 .quote-update { margin-top: 10px; border-left: 3px solid #537932; border-radius: 4px; padding: 8px 11px; color: #31561c; background: #f0f8e7; font-size: .9rem; }
 .market-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: start; }
 .market-count-1 { grid-template-columns: minmax(0, 1fr); }

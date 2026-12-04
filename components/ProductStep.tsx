@@ -107,8 +107,9 @@ export default function ProductStep(props: Props) {
             </div>
             <label>供应商商品说明 <span className="field-aside">选填</span>
               <textarea rows={3} maxLength={3500} value={product.supplierText ?? ""} placeholder="粘贴规格、材质和装箱清单，例如：2.5 L 不锈钢水箱，含 1 枚滤芯。"
-                onChange={(event) => onProduct({ ...product, supplierText: event.target.value }, "profile")} />
+                aria-describedby="supplier-text-help" onChange={(event) => onProduct({ ...product, supplierText: event.target.value }, "profile")} />
             </label>
+            <p id="supplier-text-help" className="field-note supplier-text-help">在线调研时，AI 会尝试从原句提取规格。你确认后，这些规格会用于当地检索与比价。</p>
             <label>已确认卖点 <span className="field-aside">一行一条</span>
               <textarea placeholder={"例如：可拆洗水碗\n低水位提醒"} rows={3} maxLength={1000}
                 value={product.benefits.map((benefit) => benefit.text).join("\n")}
