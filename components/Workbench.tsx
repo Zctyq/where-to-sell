@@ -101,20 +101,30 @@ function readImage(file: File) {
   });
 }
 
-function DetailDialog({ onClose, onBack, canGoBack, children }: {
-  onClose: () => void; onBack: () => void; canGoBack: boolean; children: ReactNode;
+function DetailDialog({ detail, onClose, onBack, canGoBack, children }: {
+  detail: Detail; onClose: () => void; onBack: () => void; canGoBack: boolean; children: ReactNode;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    dialog.current?.showModal();
-  }, []);
-  return <dialog ref={dialog} className="detail-dialog" aria-labelledby="detail-title" onCancel={onClose} onClick={(event) => {
-    if (event.target === event.currentTarget) onClose();
+    const panel = dialog.current;
+    if (!panel) return;
+    if (!panel.open) panel.showModal();
+    panel.querySelector<HTMLElement>("#detail-title")?.focus();
+  }, [detail]);
+  const close = () => {
+    dialog.current?.close();
+    onClose();
+  };
+  return <dialog ref={dialog} className="detail-dialog" aria-labelledby="detail-title" onCancel={(event) => {
+    event.preventDefault();
+    close();
+  }} onClick={(event) => {
+    if (event.target === event.currentTarget) close();
   }}>
     <div className="detail-inner">
-      <div className="detail-top"><span>研究依据</span><button type="button" aria-label="关闭详情" onClick={onClose}>×</button></div>
+      <div className="detail-top"><span>研究依据</span><button type="button" aria-label="关闭详情" onClick={close}>×</button></div>
       {children}
-      <div className="form-actions">{canGoBack && <button type="button" className="button button-secondary" onClick={onBack}>返回上一条</button>}<button type="button" className="button button-primary" onClick={onClose}>完成查看</button></div>
+      <div className="form-actions">{canGoBack && <button type="button" className="button button-secondary" onClick={onBack}>返回上一条</button>}<button type="button" className="button button-primary" onClick={close}>完成查看</button></div>
     </div>
   </dialog>;
 }
@@ -509,14 +519,14 @@ export default function Workbench({ account }: { account: string }) {
           </fieldset> : <section className="start-screen" aria-labelledby="workbench-title">
             <div className="start-content">
               <h1 id="workbench-title" tabIndex={-1}>你的商品<br />适合在哪试卖？</h1>
-              <p className="start-summary">比较当地需求、含运报价和每单利润，决定先去哪个市场试卖。</p>
+              <p className="start-summary">看当地买家怎么说、同类商品含运卖多少钱，再算出每单能留多少获客成本。</p>
               <div className="start-actions">
                 <div className="start-action">
                   <button type="button" className="button button-primary" aria-describedby="sample-start-hint" onClick={() => {
                     focusNextStage.current = true;
                     selectSample(samples[0], true);
                   }}><span className="start-play" aria-hidden="true" />试用样例</button>
-                  <p id="sample-start-hint">用便携风扇和演示数据走一遍流程</p>
+                  <p id="sample-start-hint">固定演示数据 · 无需检索额度</p>
                 </div>
                 <div className="start-action">
                   <button type="button" className="button button-secondary" aria-describedby="product-start-hint" onClick={() => {
@@ -526,6 +536,9 @@ export default function Workbench({ account }: { account: string }) {
                   <p id="product-start-hint">先填名称，其他信息可稍后补</p>
                 </div>
               </div>
+              <a className="start-case-link" href="/cases/pet-water-fountain.html" target="_blank" rel="noreferrer">
+                查看宠物饮水器真实案例<span aria-hidden="true"> ↗</span>
+              </a>
             </div>
             <figure className="start-visual">
               <img src={samples[0].image} width="1080" height="1080" alt="" fetchPriority="high" />
@@ -549,14 +562,14 @@ export default function Workbench({ account }: { account: string }) {
     </main>
     <footer className="site-footer"><strong>{brand.name}</strong><span>商品方案保存在当前浏览器。</span></footer>
     {ready && <datalist id="currency-codes">{Intl.supportedValuesOf("currency").map((currency) => <option key={currency} value={currency} />)}</datalist>}
-    {detail && <DetailDialog onClose={() => setDetails([])} canGoBack={details.length > 1} onBack={() => setDetails((current) => current.slice(0, -1))}>
-      {detail.type === "finding" && <><h2 id="detail-title">{detail.title}</h2><p>{detail.finding.text}</p>{evidenceItems(detail.finding.evidenceIds)}</>}
+    {detail && <DetailDialog detail={detail} onClose={() => setDetails([])} canGoBack={details.length > 1} onBack={() => setDetails((current) => current.slice(0, -1))}>
+      {detail.type === "finding" && <><h2 id="detail-title" tabIndex={-1}>{detail.title}</h2><p>{detail.finding.text}</p>{evidenceItems(detail.finding.evidenceIds)}</>}
       {detail.type === "evidence" && (() => {
         const item = currentEvidence.find((evidence) => evidence.id === detail.id);
-        if (!item) return <h2 id="detail-title">证据已更新</h2>;
+        if (!item) return <h2 id="detail-title" tabIndex={-1}>证据已更新</h2>;
         const url = externalUrl(item.url);
         const shippingUrl = externalUrl(item.price?.shippingUrl ?? "");
-        return <><h2 id="detail-title">{item.title}</h2><div className="evidence-row"><span className={`badge mode-${item.mode}`}>{evidenceModeLabel(item)}</span><span className="badge">{item.id}</span></div>
+        return <><h2 id="detail-title" tabIndex={-1}>{item.title}</h2><div className="evidence-row"><span className={`badge mode-${item.mode}`}>{evidenceModeLabel(item)}</span><span className="badge">{item.id}</span></div>
           <blockquote className="detail-quote">{item.quote}</blockquote>
           <dl className="detail-data">
             {item.source && <><dt>资料来源</dt><dd>{searchSourceLabel[item.source]}</dd></>}
