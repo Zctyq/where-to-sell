@@ -35,7 +35,10 @@ test("an explanation uses the current program results and rejects a citation out
   t.mock.method(globalThis, "fetch", async (_url, options) => {
     const request = JSON.parse(options.body);
     assert.equal(request.text.format.name, "compare_decision");
-    assert.deepEqual(JSON.parse(request.input[1].content), updated);
+    const shown = JSON.parse(request.input[1].content);
+    assert.equal(shown.程序首选国家, "MY");
+    assert.equal(shown.市场[0].每单相对目标利润的差额, -7);
+    assert.equal(shown.市场[0].买家预计含运到手价, updated.markets[0].checkout);
     return Response.json({ status: "completed", output: [{ type: "message", content: [{ type: "output_text",
       text: JSON.stringify({ reason: "复核试投表现", check: "核实首单配送费", citedIds: [cite] }) }] }] });
   });
