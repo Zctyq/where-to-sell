@@ -132,8 +132,10 @@ export function decisionContext(analysis: Analysis, comparison: ReturnType<typeo
         sampleCount: result.sampleCount, checkout: result.checkout, priceLow: result.priceLow, priceHigh: result.priceHigh,
         allowableCost: result.allowance, observedCost: actual[country] ?? null,
         differenceToTarget: calculateProfitGap(result.allowance, actual[country] ?? null), missing: result.issues,
-        records: records.map((e) => ({ id: e.id, kind: e.kind, quote: e.quote.slice(0, 700),
-          source: e.source ?? e.mode, date: e.date, referenceOnly: Boolean(e.price?.referenceOnly) })),
+        records: records.map((e) => ({ id: e.id, kind: e.kind, product: e.product.slice(0, 250), quote: e.quote.slice(0, 700),
+          source: e.source ?? e.mode, date: e.date, referenceOnly: Boolean(e.price?.referenceOnly),
+          priceDetails: e.price ? { amount: e.price.amount, currency: e.price.currency, shipping: e.price.shipping,
+            shippingNote: (e.price.shippingNote ?? "").slice(0, 600), matching: (e.price.matchNote ?? "").slice(0, 300) } : null })),
       };
     }),
   };

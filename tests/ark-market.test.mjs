@@ -107,3 +107,24 @@ test("confirmed supplier details reach the actual overseas search, quote groupin
   assert.ok(queries.every((q) => !q.includes("Armlehnen")));
   assert.equal(changed.markets[0].aiReview, undefined);
 });
+
+test("missing costs lead to an editable field and the model receives the reason each quoted offer was excluded", async (t) => {
+  const sample = demoAnalyze(getSample("fan").product, ["SG"]);
+  sample.evidence.forEach((e) => { e.mode = "manual"; });
+  sample.markets[0].costs.fulfillment = null;
+  const quote = sample.evidence.find((e) => e.price);
+  quote.price.referenceOnly = true;
+  quote.price.matchNote = "不同装数";
+  const context = decisionContext(sample, compareMarkets(sample), {});
+  t.mock.method(globalThis, "fetch", async (_, options) => {
+    const sent = JSON.parse(JSON.parse(options.body).input[1].content);
+    const details = sent.市场[0].原文.find((e) => e.id === quote.id).priceDetails;
+    assert.equal(details.matching, "不同装数");
+    assert.equal(details.shipping, "included");
+    return Response.json({ status: "completed", output: [{ type: "message", content: [{ type: "output_text",
+      text: JSON.stringify({ reason: "用同规格报价判断。", check: "假设一个手填的预算上限", citedIds: [quote.id] }) }] }] });
+  });
+  const response = await handleDecision(new Request("https://workbench.example/api/market-decision", { method: "POST", body: JSON.stringify(context) }), env);
+  assert.equal(response.status, 200);
+  assert.match((await response.json()).check, /调整售价、运费与成本.*系统会算出/);
+});
