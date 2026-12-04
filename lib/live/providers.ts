@@ -15,6 +15,7 @@ export interface SearchConfig {
 }
 
 export interface ProviderConfig extends SearchConfig {
+  provider: "ark" | "openai";
   modelKey: string;
   model: string;
   modelBase: string;
@@ -28,11 +29,18 @@ export function searchConfig(env: Record<string, string | undefined>): SearchCon
 }
 
 export function providerConfig(env: Record<string, string | undefined> = process.env): ProviderConfig | null {
+  const arkKey = env.ARK_API_KEY?.trim();
+  if (arkKey) return {
+    searchBase: "https://api.tavily.com", ...searchConfig(env),
+    provider: "ark", modelKey: arkKey, model: env.ARK_MODEL?.trim() || "doubao-seed-2-1-lite-260915",
+    modelBase: "https://ark.cn-beijing.volces.com/api/v3",
+  };
   const modelKey = env.OPENAI_API_KEY?.trim();
   const research = searchConfig(env);
   if (!modelKey || !research) return null;
   return {
     ...research,
+    provider: "openai",
     modelKey,
     model: env.OPENAI_MODEL?.trim() || "gpt-4.1-mini",
     modelBase: env.OPENAI_BASE_URL?.trim() || "https://api.openai.com/v1",
@@ -73,12 +81,14 @@ export async function modelJson<T>(
 ): Promise<T> {
   const result = await post("模型", `${config.modelBase.replace(/\/+$/, "")}/responses`, config.modelKey, {
     model: config.model,
-    instructions,
-    input: JSON.stringify(input),
+    ...(config.provider === "ark" ? {
+      thinking: { type: "disabled" },
+      input: [{ role: "system", content: instructions }, { role: "user", content: JSON.stringify(input) }],
+    } : { instructions, input: JSON.stringify(input) }),
     text: { format: { type: "json_schema", name, strict: true, schema: contract.json } },
     store: false,
     max_output_tokens: 4200,
-  }, 24000);
+  }, config.provider === "ark" ? 45000 : 24000);
   try {
     const response = record(result);
     if (response.status !== "completed" || !Array.isArray(response.output)) {

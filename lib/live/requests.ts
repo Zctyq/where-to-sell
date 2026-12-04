@@ -25,6 +25,7 @@ const answers: Contract<Record<string, string>> = {
 };
 
 const product = object({
+  supplierText: optional(text(3500, 0)), confirmedSpecs: optional(list(text(180), 12)),
   sampleId: optional(choice("fan", "backpack")),
   name: text(160), use: text(1000, 0),
   benefits: list(object({ id: text(100), text: text(300) }), 28),
@@ -40,7 +41,9 @@ export const candidate = object({
   reason: text(500), researchFocus: text(500), queryTerms: list(text(360), 4),
 });
 
-const proposal = object({ questions: list(question, 3), candidates: list(candidate, 3, 1), mode: dataMode, productName: optional(text(160)) });
+export const supplierFact = object({ spec: text(180), quote: text(250) });
+const proposal = object({ questions: list(question, 3), candidates: list(candidate, 3, 1), mode: dataMode, productName: optional(text(160)),
+  supplierFacts: optional(list(supplierFact, 8)) });
 
 const analyze = object({
   product, phase: optional(choice("propose", "research")), countries: optional(list(region, 3)),

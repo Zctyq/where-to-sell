@@ -10,6 +10,8 @@ export interface SellingPoint {
 }
 
 export interface Product {
+  supplierText?: string;
+  confirmedSpecs?: string[];
   sampleId?: SampleId;
   name: string;
   use: string;
@@ -40,6 +42,7 @@ export interface Candidate {
 }
 
 export interface EvidencePrice {
+  matchNote?: string;
   amount: number;
   currency: string;
   shipping: "included" | "excluded" | "unknown";
@@ -91,6 +94,7 @@ export interface Costs {
 }
 
 export interface Market {
+  aiReview?: { observation: Finding; nextCheck: string; reconsider: string };
   candidate: Candidate;
   audience: string;
   demand: Finding;
@@ -104,6 +108,7 @@ export interface Market {
 }
 
 export interface Proposal {
+  supplierFacts?: { spec: string; quote: string }[];
   questions: Question[];
   candidates: Candidate[];
   mode: DataMode;
@@ -111,6 +116,7 @@ export interface Proposal {
 }
 
 export interface Analysis extends Proposal {
+  modelAvailable?: boolean;
   markets: Market[];
   evidence: Evidence[];
 }

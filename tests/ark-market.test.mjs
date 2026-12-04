@@ -1,0 +1,106 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { loadModule } from "./bundle.mjs";
+
+const { handleAnalyze } = await loadModule("lib/live/handlers.ts");
+const { assessMarket } = await loadModule("lib/market.ts");
+const { handleDecision } = await loadModule("lib/live/decision.ts");
+const { compareMarkets, decisionContext } = await loadModule("lib/market.ts");
+const { demoAnalyze, getSample } = await loadModule("lib/demo.ts");
+const env = { ARK_API_KEY: "fixture", ARK_MODEL: "test-ark", ZHIHU_ACCESS_SECRET: "search-fixture" };
+const chair = { name: "折叠露营椅", use: "露营", benefits: [], planned: [], changes: [], price: 30, cost: 10,
+  currency: "EUR", answers: {}, supplierText: "单把装，带扶手。供应商联络代码 PRIVATE." };
+const local = [
+  { Url: "https://store.example.de/p/chair", Title: "Campingstuhl einzeln", ContentText: "Campingstuhl mit Armlehnen, 32 EUR. Kostenloser Versand." },
+  { Url: "https://store.example.de/p/pair", Title: "Campingstuhl Zweierpack", ContentText: "Set aus zwei Campingstühlen, 75 EUR. Kostenloser Versand." },
+];
+const empty = { text: "当地证据待补充", evidenceIds: [] };
+function ask(body) {
+  return handleAnalyze(new Request("https://workbench.example/api/analyze", { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ countries: ["DE"], ...body }) }), env);
+}
+
+test("an explanation uses the current program results and rejects a citation outside this comparison", async (t) => {
+  const sample = demoAnalyze(getSample("fan").product);
+  sample.evidence.forEach((item) => { item.mode = "manual"; });
+  const current = () => decisionContext(sample, compareMarkets(sample), { SG: 9, MY: 2 });
+  const original = current();
+  assert.equal(original.preferred, "SG");
+  assert.equal(original.markets[0].differenceToTarget, -3);
+  sample.markets[0].costs.fulfillment += 4;
+  const updated = current();
+  assert.equal(updated.preferred, "MY");
+  assert.equal(updated.markets[0].differenceToTarget, -7);
+  let cite = updated.markets.find((m) => m.country === "MY").records[0].id;
+  t.mock.method(globalThis, "fetch", async (_url, options) => {
+    const request = JSON.parse(options.body);
+    assert.equal(request.text.format.name, "compare_decision");
+    assert.deepEqual(JSON.parse(request.input[1].content), updated);
+    return Response.json({ status: "completed", output: [{ type: "message", content: [{ type: "output_text",
+      text: JSON.stringify({ reason: "复核试投表现", check: "核实首单配送费", citedIds: [cite] }) }] }] });
+  });
+  const run = () => handleDecision(new Request("https://workbench.example/api/market-decision", { method: "POST", body: JSON.stringify(updated) }), env);
+  assert.equal((await run()).status, 200);
+  cite = "absent-record";
+  assert.equal((await run()).status, 502);
+});
+
+test("confirmed supplier details reach the actual overseas search, quote grouping and referenced explanation", async (t) => {
+  const queries = [];
+  let invalidCitation = false;
+  t.mock.method(globalThis, "fetch", async (target, options) => {
+    const url = new URL(target);
+    if (url.hostname === "developer.zhihu.com") {
+      if (url.pathname.endsWith("/zhihu_search")) return Response.json({ Code: 0, Data: { Items: [] } });
+      queries.push(url.searchParams.get("Query"));
+      return Response.json({ Code: 0, Data: { Items: local } });
+    }
+    assert.equal(url.href, "https://ark.cn-beijing.volces.com/api/v3/responses");
+    assert.equal(options.headers.Authorization, "Bearer fixture");
+    const req = JSON.parse(options.body);
+    const input = JSON.parse(req.input[1].content);
+    assert.equal(req.model, "test-ark");
+    const name = req.text.format.name;
+    let value;
+    if (name === "market_proposal") {
+      value = { questions: [{ text: "是几把装？", placeholder: "单把装" }],
+        supplierFacts: [{ spec: "带扶手", quote: "带扶手" }, { spec: "真皮", quote: "进口真皮" }],
+        candidates: [{ country: "DE", currency: "EUR", language: "de", reason: "核查当地售价", researchFocus: "规格及配送",
+          queryTerms: ["Campingstuhl Preis", "Campingstuhl Erfahrungen"] }] };
+    } else if (name === "confirmed_market_queries") {
+      assert.doesNotMatch(JSON.stringify(input), /PRIVATE|进口真皮/);
+      const single = input.specs.includes("带扶手") && input.answers.some((q) => q.answer === "单把");
+      value = { markets: [{ country: "DE", queries: single ? ["Campingstuhl einzeln mit Armlehnen Preis", "Campingstuhl einzeln Erfahrungen"]
+        : ["Campingstuhl Preis", "Campingstuhl Erfahrungen"] }] };
+    } else if (name === "market_research") {
+      assert.doesNotMatch(JSON.stringify(input), /PRIVATE/);
+      const records = input.sources.map((s) => ({ sourceId: s.id, product: s.title, quote: s.content, kind: "price", marketScope: null,
+        price: { amount: s.title.includes("einzeln") ? 32 : 75, currency: "EUR", priceText: s.title.includes("einzeln") ? "32 EUR" : "75 EUR",
+          shipping: "included", shippingText: "Kostenloser Versand.", shippingAmount: null } }));
+      value = { records, audience: "露营者", demand: empty, obstacle: empty, rationale: empty, reversal: "复核套装数量", missing: [], adaptations: [] };
+    } else {
+      assert.equal(name, "evidence_decision");
+      const prices = input.records.map((r) => ({ id: r.id, relation: r.title.includes("einzeln") ? "comparable" : "variant",
+        reason: r.title.includes("einzeln") ? "单把带扶手" : "双把装" }));
+      value = { prices, observation: "当地有单把和双把两种报价。", evidenceIds: [invalidCitation ? "US-1" : prices[0].id], nextCheck: "确认单把装运费", reconsider: "若只有双把装则继续查价" };
+    }
+    return Response.json({ status: "completed", output: [{ type: "message", content: [{ type: "output_text", text: JSON.stringify(value) }] }] });
+  });
+  const proposal = await (await ask({ phase: "propose", product: chair })).json();
+  assert.deepEqual(proposal.supplierFacts, [{ spec: "带扶手", quote: "带扶手" }]);
+  const product = { ...chair, confirmedSpecs: ["带扶手"], answers: { "q-1": "单把" } };
+  const research = () => ask({ phase: "research", product, proposal }).then((r) => r.json());
+  const analysis = await research();
+  assert.ok(queries.some((q) => q.includes("einzeln mit Armlehnen")));
+  const market = analysis.markets[0];
+  assert.ok(market.aiReview.observation.evidenceIds.includes(analysis.evidence[0].id));
+  assert.equal(analysis.evidence[1].price.referenceOnly, true);
+  assert.equal(assessMarket(market, analysis.evidence).sampleCount, 1);
+  queries.length = 0;
+  product.confirmedSpecs = [];
+  product.answers = {};
+  invalidCitation = true;
+  const changed = await research();
+  assert.ok(queries.every((q) => !q.includes("Armlehnen")));
+  assert.equal(changed.markets[0].aiReview, undefined);
+});

@@ -63,7 +63,7 @@ test("anonymous workbench and research APIs require login but the login form is 
   const root = await request("/");
   assert.ok([303, 307].includes(root.status));
   assert.equal(redirectPath(root), "/login");
-  for (const path of ["/api/analyze", "/api/zhihu/search"]) {
+  for (const path of ["/api/analyze", "/api/market-decision", "/api/zhihu/search"]) {
     const response = await request(path, { method: "POST", body: "{}" });
     assert.equal(response.status, 401, path);
   }
@@ -113,6 +113,23 @@ test("form submissions recognize the local Next.js host and reject a different o
   }), credentials);
   assert.equal((await check("http://127.0.0.1:3000")).status, 303);
   assert.equal((await check("https://other.example")).status, 403);
+});
+
+test("second account owns its session and its browser draft, and both passwords work independently", async () => {
+  const second = randomBytes(18).toString("base64url");
+  const env = { ...credentials, WORKBENCH_PASSWORD_WELCOME1: second };
+  const submit = (username, password) => request("/api/session/login", {
+    method: "POST", headers: { Origin: site }, body: new URLSearchParams({ username, password }),
+  }, env);
+  const session = await submit("welcome1", second);
+  assert.equal(redirectPath(session), "/");
+  const Cookie = session.headers.get("Set-Cookie").split(";", 1)[0];
+  assert.match(await (await request("/", { headers: { Cookie } }, env)).text(), /data-account="welcome1"/);
+  assert.equal(redirectPath(await submit("welcome1", credentials.WORKBENCH_PASSWORD)), "/login?error=invalid");
+  assert.equal(redirectPath(await submit("welcome", second)), "/login?error=invalid");
+  assert.equal(redirectPath(await request("/", { headers: { Cookie } }, credentials)), "/login");
+  const original = await authenticatedSession();
+  assert.equal(await (await request("/", { headers: { Cookie: original.cookie } }, env)).text(), workbench);
 });
 
 test("forged cookies and rotated session secrets cannot authorize protected routes", async () => {

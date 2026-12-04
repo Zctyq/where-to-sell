@@ -45,9 +45,7 @@ const steps = [
   { name: "准备商品", hint: "填写名称和卖点" },
   { name: "比较市场", hint: "看需求、报价和利润" },
 ] as const;
-const stepStorageKey = "where-to-sell:workbench-step";
-
-function readActiveStep(): Step | undefined {
+function readActiveStep(stepStorageKey: string): Step | undefined {
   try {
     const value = sessionStorage.getItem(stepStorageKey);
     if (value === "0") return 0;
@@ -57,7 +55,7 @@ function readActiveStep(): Step | undefined {
   }
 }
 
-function rememberActiveStep(step: Step) {
+function rememberActiveStep(step: Step, stepStorageKey: string) {
   try {
     sessionStorage.setItem(stepStorageKey, String(step));
   } catch {
@@ -87,6 +85,8 @@ function tidyProduct(product: Product): Product {
   const unique = new Map(product.benefits.filter((benefit) => benefit.text.trim()).map((benefit) => [benefit.text.trim(), benefit.id]));
   return {
     ...product, name: product.name.trim(), use: product.use.trim(),
+    supplierText: product.supplierText?.trim(),
+    confirmedSpecs: [...new Set((product.confirmedSpecs ?? []).map((value) => value.trim()).filter(Boolean))],
     benefits: [...unique].map(([text, id]) => ({ id, text })),
     planned: [...new Set(product.planned.map((value) => value.trim()).filter(Boolean))],
   };
@@ -119,7 +119,8 @@ function DetailDialog({ onClose, onBack, canGoBack, children }: {
   </dialog>;
 }
 
-export default function Workbench() {
+export default function Workbench({ account }: { account: string }) {
+  const stepStorageKey = account === "welcome" ? "where-to-sell:workbench-step" : `where-to-sell:workbench-step:${account}`;
   const [plan, setPlan] = useState<Plan>(initialPlan);
   const [previousPlan, setPreviousPlan] = useState<Plan | null>(null);
   const [ready, setReady] = useState(false);
@@ -146,8 +147,8 @@ export default function Workbench() {
 
   useEffect(() => {
     let alive = true;
-    const activeStep = readActiveStep();
-    loadPlan<SavedPlan>().then((saved) => {
+    const activeStep = readActiveStep(stepStorageKey);
+    loadPlan<SavedPlan>(account).then((saved) => {
       if (!alive) return;
       if (!saved?.product) {
         if (activeStep) setPlan({ ...initialPlan, step: activeStep });
@@ -171,18 +172,18 @@ export default function Workbench() {
       })
       .finally(() => { if (alive) setReady(true); });
     return () => { alive = false; pending.current?.abort(); };
-  }, []);
+  }, [account, stepStorageKey]);
 
   useEffect(() => {
-    if (ready) rememberActiveStep(plan.step);
-  }, [plan.step, ready]);
+    if (ready) rememberActiveStep(plan.step, stepStorageKey);
+  }, [plan.step, ready, stepStorageKey]);
 
   useEffect(() => {
     if (!ready || !plan.started || evidenceSave?.state === "saving") return;
     if (lastSavedDraft.current?.plan === plan && lastSavedDraft.current.previousPlan === previousPlan) return;
     const timer = window.setTimeout(() => {
       if (savingEvidence.current) return;
-      savePlan({ ...plan, previousPlan }).then(() => {
+      savePlan({ ...plan, previousPlan }, undefined, account).then(() => {
         lastSavedDraft.current = { plan, previousPlan };
         setStorageNotice("");
         if (evidenceSave?.state === "session") setEvidenceSave((current) =>
@@ -191,7 +192,7 @@ export default function Workbench() {
     }, 160);
     autosaveTimer.current = timer;
     return () => window.clearTimeout(timer);
-  }, [plan, previousPlan, ready, evidenceSave]);
+  }, [plan, previousPlan, ready, evidenceSave, account]);
 
   const saveEvidence = async (country: string, update: (current: Plan) => Plan) => {
     if (savingEvidence.current) return false;
@@ -202,7 +203,7 @@ export default function Workbench() {
     setEvidenceSave({ country, state: "saving" });
     let state: EvidenceSaveStatus["state"] = "saved";
     try {
-      await savePlan({ ...next, previousPlan }, { durability: "strict" });
+      await savePlan({ ...next, previousPlan }, { durability: "strict" }, account);
       lastSavedDraft.current = { plan: next, previousPlan };
       setStorageNotice("");
     } catch {
@@ -229,7 +230,7 @@ export default function Workbench() {
   const goTo = (step: Step) => {
     if (!ready) return;
     navigationIntent.current++;
-    rememberActiveStep(step);
+    rememberActiveStep(step, stepStorageKey);
     if (step === plan.step) {
       focusStage();
       return;
@@ -304,8 +305,10 @@ export default function Workbench() {
       }
       const renamedSample = current.product.sampleId && next.name !== current.product.name;
       const fixture = renamedSample ? samples.find((sample) => sample.id === current.product.sampleId)?.product : undefined;
+      const changedSpecs = next.name !== current.product.name || next.supplierText !== current.product.supplierText;
       const changed = fixture ? {
         ...next,
+        supplierText: undefined, confirmedSpecs: [],
         sampleId: undefined,
         use: next.use === fixture.use ? "" : next.use,
         benefits: JSON.stringify(next.benefits) === JSON.stringify(fixture.benefits) ? [] : next.benefits,
@@ -314,7 +317,7 @@ export default function Workbench() {
         price: next.price === fixture.price ? null : next.price,
         cost: next.cost === fixture.cost ? null : next.cost,
         answers: {},
-      } : update === "profile" ? { ...next, answers: {} } : next;
+      } : update === "profile" ? { ...next, confirmedSpecs: changedSpecs ? [] : next.confirmedSpecs, answers: {} } : next;
       return { ...current, product: changed, ...(renamedSample ? { forceManual: false } : {}),
         ...(renamedSample && current.image.startsWith("/sample-") ? { image: "" } : {}),
         proposal: update === "profile" ? null : current.proposal, analysis: null, comparisonCountry: undefined, actualAdCosts: {} };

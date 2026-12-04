@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { amount, externalUrl, isZhihuCommunity, modeLabel, numberValue, searchSourceLabel, today } from "@/lib/format";
-import { compareMarkets } from "@/lib/market";
+import { compareMarkets, decisionContext } from "@/lib/market";
 import { assessEvidenceLandingPrice, calculateProfitGap } from "@/lib/money";
 import type { Analysis, Costs, Evidence, EvidencePrice, Finding, Market } from "@/lib/types";
 import ZhihuSearch, { type ZhihuResult } from "./ZhihuSearch";
@@ -29,6 +29,40 @@ const nextActionByIssue = {
   "above-comparable-range": "预计到手价已高于当地可比报价。先核对规格和配送口径，再评估售价或履约方式。",
 };
 const percent = new Intl.NumberFormat("zh-CN", { style: "percent", maximumFractionDigits: 2 });
+
+function DecisionExplanation({ context, onEvidence }: { context: ReturnType<typeof decisionContext>; onEvidence: (id: string) => void }) {
+  const [result, setResult] = useState<{ reason: string; check: string; citedIds: string[] } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => () => pending.current?.abort(), []);
+  const explain = async () => {
+    if (pending.current) return;
+    const request = new AbortController();
+    pending.current = request;
+    setBusy(true);
+    setMessage("");
+    try {
+      const response = await fetch("/api/market-decision", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(context), signal: request.signal });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "当前解读暂不可用，请重试。");
+      if (!request.signal.aborted) setResult(data);
+    } catch (error) {
+      if (!request.signal.aborted) setMessage(error instanceof Error ? error.message : "当前解读暂不可用，请重试。");
+    } finally {
+      if (!request.signal.aborted) { pending.current = null; setBusy(false); }
+    }
+  };
+  return <section className="ai-decision" aria-label="AI 试卖决策解读">
+    {result ? <div className="ai-market-review"><h3>AI 解读当前比较</h3><p>{result.reason}</p>
+      <p><strong>下次决策前核查</strong> {result.check}</p>
+      <div className="evidence-row">{result.citedIds.map((id) => <EvidenceButton key={id} id={id} onSelect={onEvidence} />)}</div></div>
+      : <button type="button" className="button button-secondary" onClick={explain} disabled={busy}>
+        {busy ? "正在核对原文与当前核算…" : "用 AI 解读当前比较"}</button>}
+    {message && <p className="notice notice-error" role="alert">{message}</p>}
+  </section>;
+}
 
 function Recommendation({ comparison, quoteUpdate }: { comparison: ReturnType<typeof compareMarkets>; quoteUpdate: string }) {
   const { preferred, alternative, basis, costChange, evidenceReplacement } = comparison;
@@ -368,6 +402,7 @@ function MarketResult({ assessment, evidence, selected, recommendation, actual, 
             const editing = editingQuote === item.id;
             const editable = item.mode === "manual" && item.source !== "public-snapshot";
             return <>
+              {price.matchNote && <p className="field-note">{price.matchNote}</p>}
               {priced.value !== null && price.currency.toUpperCase() !== costs.currency.toUpperCase() && price.fx &&
                 <p className="field-note">含运价折合 <strong>{amount(priced.value, costs.currency)}</strong> · 汇率日期 <time dateTime={price.fx.date}>{price.fx.date}</time>{price.fx.source === "manual" && " · 汇率为用户填报"}</p>}
               {editable && <button className="text-button quote-edit-button" type="button" aria-expanded={editing} disabled={saving}
@@ -389,6 +424,14 @@ function MarketResult({ assessment, evidence, selected, recommendation, actual, 
       </section>
     </div>
     {selected && recommendation}
+    {market.aiReview && <section className="ai-market-review" aria-label="AI 市场解读">
+      <FindingLine label="哪条证据影响试卖决定" finding={market.aiReview.observation} onEvidence={onEvidence} onFinding={onFinding} />
+      <p><strong>下一步核查</strong> {market.aiReview.nextCheck}</p>
+      <p><strong>什么情况要重新判断</strong> {market.aiReview.reconsider}</p>
+      <p className="field-note">{allowance === null ? "补全费用后可核算每单获客预算。" : allowance < 0
+        ? `按当前费用，即使获客支出为零，每单仍比目标利润少 ${amount(-allowance, costs.currency)}。`
+        : `要达到目标利润，每单获客成本上限为 ${amount(allowance, costs.currency)}。`}</p>
+    </section>}
     <div className="market-next">
       <AdBudget market={market} allowance={allowance} actual={actual} onActual={onActual} />
       <section className="market-next-action">
@@ -415,6 +458,9 @@ function MarketResult({ assessment, evidence, selected, recommendation, actual, 
         </div>}
       </div>
       <div className="market-result-tools">
+        {candidate.queryTerms.length > 0 && <details className="costs-detail"><summary>查看本市场的检索词</summary>
+          <ul lang={candidate.language}>{candidate.queryTerms.map((query) => <li key={query}>{query}</li>)}</ul>
+        </details>}
         <details className="costs-detail">
           <summary>调整售价、运费与成本</summary>
           <p className="field-note">实收初始采用预计售价，请按扣税后金额修正。其余费用采用同一税费口径，确认为 0 可直接填 0。切换币种后请按新币种重填金额。</p>
@@ -448,6 +494,7 @@ function MarketResult({ assessment, evidence, selected, recommendation, actual, 
 export default function MarketStep({ analysis, productName, onNewProduct, onInspect, comparisonCountry, actualAdCosts, onActualAdCost, onCosts, onAddEvidence, onUpdateQuotes, evidenceSave, onEvidence, onFinding, onBack }: Props) {
   const { markets, evidence } = analysis;
   const comparison = compareMarkets(analysis);
+  const context = analysis.modelAvailable ? decisionContext(analysis, comparison, actualAdCosts) : null;
   const analysisModeLabel = analysis.mode === "manual" && evidence.some(({ source }) => source === "public-snapshot")
     ? searchSourceLabel["public-snapshot"] : modeLabel[analysis.mode];
   const preferred = comparison.preferred?.market;
@@ -525,6 +572,8 @@ export default function MarketStep({ analysis, productName, onNewProduct, onInsp
           </div>
         </fieldset>
         <p className="visually-hidden" role="status">正在查看{activeMarket.candidate.name}的报价与需求依据。</p>
+        {context?.markets.some((market) => market.records.length > 0) &&
+          <DecisionExplanation key={JSON.stringify(context)} context={context} onEvidence={onEvidence} />}
         {comparison.assessments.map((assessment) => <MarketResult key={assessment.market.candidate.country} assessment={assessment} evidence={evidence}
           selected={activeMarket === assessment.market} recommendation={recommendation} actual={actualAdCosts[assessment.market.candidate.country] ?? null}
           onActual={(value) => onActualAdCost(assessment.market.candidate.country, value)}

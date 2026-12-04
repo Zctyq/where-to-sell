@@ -1,5 +1,5 @@
 import { isZhihuCommunity } from "./format";
-import { calculateAdAllowance, evidenceLandingPrice } from "./money";
+import { calculateAdAllowance, calculateProfitGap, evidenceLandingPrice } from "./money";
 import type { Analysis, Evidence, Market, Verdict } from "./types";
 
 type MarketIssue = "nonpositive-allowance" | "missing-costs" | "missing-demand" | "missing-checkout" |
@@ -113,4 +113,28 @@ export function compareMarkets(analysis: Analysis) {
   const costChange = ranking.preferred ? findCostChange(ranking.preferred, trials, candidateOrder) : null;
   const evidenceReplacement = ranking.preferred ? rankTrials(trials.filter((trial) => trial !== ranking.preferred), candidateOrder).preferred : null;
   return { assessments, ...ranking, costChange, evidenceReplacement };
+}
+
+// Send the displayed calculations to the model, including edits made since research.
+export function decisionContext(analysis: Analysis, comparison: ReturnType<typeof compareMarkets>, actual: Record<string, number | null>) {
+  return {
+    product: analysis.productName ?? "", preferred: comparison.preferred?.market.candidate.country ?? null,
+    rankingBasis: comparison.basis,
+    shippingChange: comparison.costChange?.additionalFulfillment ?? null,
+    markets: comparison.assessments.map((result) => {
+      const { market } = result;
+      const country = market.candidate.country;
+      const relevant = new Set([...(market.aiReview?.observation.evidenceIds ?? []), ...market.demand.evidenceIds,
+        ...market.obstacle.evidenceIds, ...result.comparable.map(({ item }) => item.id)]);
+      const local = analysis.evidence.filter((e) => e.country === country && e.mode !== "demo");
+      const records = [...local.filter((e) => relevant.has(e.id)), ...local.filter((e) => !relevant.has(e.id))].slice(0, 8);
+      return { country, name: market.candidate.name, currency: market.costs.currency, verdict: result.verdict,
+        sampleCount: result.sampleCount, checkout: result.checkout, priceLow: result.priceLow, priceHigh: result.priceHigh,
+        allowableCost: result.allowance, observedCost: actual[country] ?? null,
+        differenceToTarget: calculateProfitGap(result.allowance, actual[country] ?? null), missing: result.issues,
+        records: records.map((e) => ({ id: e.id, kind: e.kind, quote: e.quote.slice(0, 700),
+          source: e.source ?? e.mode, date: e.date, referenceOnly: Boolean(e.price?.referenceOnly) })),
+      };
+    }),
+  };
 }

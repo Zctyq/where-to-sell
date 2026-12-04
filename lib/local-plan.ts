@@ -1,5 +1,7 @@
 const storeName = "plans";
-const planKey = "recent";
+function planKey(account: string) {
+  return account === "welcome" ? "recent" : `recent:${account}`;
+}
 
 function openPlans() {
   return new Promise<IDBDatabase>((resolve, reject) => {
@@ -24,15 +26,15 @@ async function useStore<T>(mode: IDBTransactionMode, action: (store: IDBObjectSt
   }
 }
 
-export function loadPlan<T>() {
-  return useStore("readonly", (store) => store.get(planKey)) as Promise<T | undefined>;
+export function loadPlan<T>(account = "welcome") {
+  return useStore("readonly", (store) => store.get(planKey(account))) as Promise<T | undefined>;
 }
 
 let lastWrite: Promise<unknown> = Promise.resolve();
 
-export function savePlan<T>(plan: T, options?: IDBTransactionOptions) {
+export function savePlan<T>(plan: T, options?: IDBTransactionOptions, account = "welcome") {
   // An older autosave must finish before a newer explicit save can commit.
-  const write = lastWrite.then(() => useStore("readwrite", (store) => store.put(plan, planKey), options));
+  const write = lastWrite.then(() => useStore("readwrite", (store) => store.put(plan, planKey(account)), options));
   lastWrite = write.catch(() => {});
   return write;
 }

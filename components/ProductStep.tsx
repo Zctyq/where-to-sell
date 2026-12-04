@@ -105,6 +105,10 @@ export default function ProductStep(props: Props) {
               <label>主要用途<input maxLength={300} placeholder="例如：在家为猫狗提供流动饮水" value={product.use}
                 onChange={(event) => onProduct({ ...product, use: event.target.value }, "profile")} /></label>
             </div>
+            <label>供应商商品说明 <span className="field-aside">选填</span>
+              <textarea rows={3} maxLength={3500} value={product.supplierText ?? ""} placeholder="粘贴规格、材质和装箱清单，例如：2.5 L 不锈钢水箱，含 1 枚滤芯。"
+                onChange={(event) => onProduct({ ...product, supplierText: event.target.value }, "profile")} />
+            </label>
             <label>已确认卖点 <span className="field-aside">一行一条</span>
               <textarea placeholder={"例如：可拆洗水碗\n低水位提醒"} rows={3} maxLength={1000}
                 value={product.benefits.map((benefit) => benefit.text).join("\n")}
@@ -204,6 +208,23 @@ export default function ProductStep(props: Props) {
           {candidate.queryTerms.length > 0 && <small lang={candidate.language}>{candidate.queryTerms.join(" · ")}</small>}
         </article>)}
       </div>
+      {proposal.supplierFacts && <fieldset className="form-fields ai-specs" disabled={Boolean(busy)}>
+        <legend>核对 AI 提取的规格</legend>
+        <p className="field-note">勾选与你实际销售的商品一致的项目，再开始比较。</p>
+        {proposal.supplierFacts.length ? proposal.supplierFacts.map(({ spec, quote }, index) =>
+          <label key={index} className="ai-fact"><input type="checkbox" checked={product.confirmedSpecs?.includes(spec) ?? false}
+            disabled={(product.confirmedSpecs?.length ?? 0) >= 12 && !product.confirmedSpecs?.includes(spec)}
+            onChange={(event) => {
+              const current = product.confirmedSpecs ?? [];
+              onProduct({ ...product, confirmedSpecs: event.target.checked ? [...current, spec] : current.filter((value) => value !== spec) }, "answer");
+            }} /><span><strong>{spec}</strong><small>原文「{quote}」</small></span></label>)
+          : <p className="field-note">没有提取到能在原文定位的规格，可在下方填写。</p>}
+      </fieldset>}
+      <label className="ai-specs">用于检索和比价的已确认规格 <span className="field-aside">每行一项</span>
+        <textarea rows={2} maxLength={1200} disabled={Boolean(busy)} placeholder="例如：单把装、带扶手"
+          value={(product.confirmedSpecs ?? []).join("\n")} onChange={(event) => onProduct({ ...product,
+            confirmedSpecs: event.target.value.split("\n").slice(0, 12).map((line) => line.slice(0, 180)) }, "answer")} />
+      </label>
       {proposal.questions.length > 0 && <>
         <h3 className="subheading">确认商品细节</h3>
         <p className="field-note">知道就填，也可以直接继续。留空会记为「未知」。</p>

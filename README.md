@@ -14,7 +14,7 @@ cp -n .env.example .env.local
 openssl rand -hex 32
 ```
 
-在 `.env.local` 中为 `WORKBENCH_PASSWORD` 填写本机使用的登录密码，将上一步生成的随机串填入 `WORKBENCH_SESSION_SECRET`，保存后运行 `npm run dev`。工作台目前使用一个共享账号 `welcome`。公网密码和会话密钥由 Sites 的服务端机密配置管理。会话有效期为 8 小时，可在工作台顶部退出。更换密码或会话密钥会使之前签发的会话失效。
+在 `.env.local` 中设置 `WORKBENCH_PASSWORD`（账号 `welcome`）和可选的 `WORKBENCH_PASSWORD_WELCOME1`（账号 `welcome1`）。把上一步生成的随机串填入 `WORKBENCH_SESSION_SECRET`，保存后运行 `npm run dev`。公网密码和会话密钥由 Sites 的服务端机密配置管理。会话有效期为 8 小时。工作台按账号读取本机草稿，原来的草稿归 `welcome`。
 
 打开 [本地工作台](http://localhost:3000)。生产模式运行 `npm run build`，然后运行 `npm start`。`npm run typecheck` 检查 TypeScript。Sites 部署构建用 `npm run build:sites`，输出与 Next.js 共用页面及 API 逻辑的 Worker。
 
@@ -35,12 +35,15 @@ cp -n .env.example .env.local
 | 变量 | 用途 |
 | --- | --- |
 | `ZHIHU_ACCESS_SECRET` | 知乎数据开放平台凭证。用于自动检索全网商品、零售价格和知乎社区经验，也支持在市场页单独补查。 |
+| `ARK_API_KEY`、`ARK_MODEL` | 火山方舟在线推理凭证和支持结构化输出的模型 ID。设置后优先使用方舟，接收商品资料、确认后的规格与当地证据，费用按方舟账户结算。 |
 | `OPENAI_API_KEY` | OpenAI Responses API，生成候选、商品追问和当地语言检索词，结合检索证据提出产品调整建议 |
 | `TAVILY_API_KEY` | Tavily Search，检索当地零售和需求证据 |
 | `OPENAI_MODEL` | 可选。默认 `gpt-4.1-mini`，需要支持 Structured Outputs |
 | `OPENAI_BASE_URL`、`TAVILY_BASE_URL` | 可选。可替换为提供对应接口的服务地址 |
 
 打开任意市场卡的知乎检索入口，输入商品词并选择全网或社区。打开原文，核对适用国家，把相关摘录保存为证据。社区经验可补充需求或障碍，含运价比较采用当地可比商品报价。
+
+要体验 AI，用「输入自己的商品」，粘贴供应商说明，点击「找候选市场」。逐条核对原句，勾选或编辑规格、回答追问，再点「查看市场比较」。市场卡可查看本次检索词、每条报价的规格差异和有来源的 AI 解读。费用变更会重算每单余量。固定演示入口无需模型调用。
 
 配置知乎或 Tavily 即可自动调研，配置 OpenAI 后可生成当地语言查询和有来源的适配建议。只配置检索时，系统只提取能从搜索原文直接核对的记录。两种检索都有时优先使用知乎全网，无适用结果或异常时改查 Tavily。个别查询失败仍保留该市场及其他市场的已核实来源。跨币种比较使用 Frankfurter 的日期汇率，缺少可靠汇率或运费的报价只显示原商品价。知乎社区个案可以辅助判断障碍，试卖判断需要当地需求依据。
 

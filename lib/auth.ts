@@ -2,6 +2,7 @@ type AuthEnvironment = Record<string, string | undefined>;
 
 interface AuthConfig {
   password: string;
+  secondPassword?: string;
   secret: Uint8Array<ArrayBuffer>;
 }
 
@@ -17,7 +18,8 @@ function configuration(env: AuthEnvironment): AuthConfig | null {
   const rawSecret = env.WORKBENCH_SESSION_SECRET;
   if (!password || !rawSecret || rawSecret === password) return null;
   const secret = encoder.encode(rawSecret);
-  return secret.length >= 32 ? { password, secret } : null;
+  const secondPassword = env.WORKBENCH_PASSWORD_WELCOME1;
+  return secret.length >= 32 ? { password, secret, secondPassword: secondPassword === rawSecret ? undefined : secondPassword } : null;
 }
 
 function signingKey(secret: AuthConfig["secret"]) {
@@ -41,26 +43,32 @@ function epochSeconds() {
   return Math.floor(Date.now() / 1000);
 }
 
-export async function hasSession(cookieHeader: string | null, env: AuthEnvironment): Promise<boolean> {
+export async function sessionUser(cookieHeader: string | null, env: AuthEnvironment): Promise<"welcome" | "welcome1" | null> {
   const config = configuration(env);
-  if (!config || !cookieHeader) return false;
+  if (!config || !cookieHeader) return null;
   const cookies = cookieHeader.split(";").map((cookie) => cookie.trim()).filter((cookie) => cookie.startsWith(`${cookieName}=`));
-  if (cookies.length !== 1) return false;
+  if (cookies.length !== 1) return null;
 
   const value = cookies[0].slice(cookieName.length + 1);
-  const parts = /^(v1\.(\d{10,12})\.[\w-]{22})\.([\w-]{43})$/.exec(value);
-  if (!parts) return false;
-  const [, token, expires, signature] = parts;
-  if (Number(expires) <= epochSeconds()) return false;
+  const parts = /^((?:v1|v2\.(welcome1?))\.(\d{10,12})\.[\w-]{22})\.([\w-]{43})$/.exec(value);
+  if (!parts) return null;
+  const [, token, owner, expires, signature] = parts;
+  const account = owner === "welcome1" ? "welcome1" : "welcome";
+  const password = account === "welcome1" ? config.secondPassword : config.password;
+  if (!password || Number(expires) <= epochSeconds()) return null;
 
   try {
     const bytes = fromBase64Url(signature);
-    if (base64Url(bytes) !== signature) return false;
+    if (base64Url(bytes) !== signature) return null;
     const key = await signingKey(config.secret);
-    return await crypto.subtle.verify("HMAC", key, bytes, sessionPayload(token, config.password));
+    return await crypto.subtle.verify("HMAC", key, bytes, sessionPayload(token, password)) ? account : null;
   } catch {
-    return false;
+    return null;
   }
+}
+
+export async function hasSession(cookieHeader: string | null, env: AuthEnvironment) {
+  return (await sessionUser(cookieHeader, env)) !== null;
 }
 
 function reply(status: number, message: string, headers?: HeadersInit) {
@@ -150,13 +158,16 @@ export async function handleLogin(request: Request, env: AuthEnvironment): Promi
   try {
     const key = await signingKey(config.secret);
     const submitted = encoder.encode(JSON.stringify(["workbench-login", names[0], passwords[0]]));
-    const known = encoder.encode(JSON.stringify(["workbench-login", username, config.password]));
+    const account = names[0] === "welcome1" ? "welcome1" : username;
+    const password = account === "welcome1" ? config.secondPassword : config.password;
+    if (!password) return failed();
+    const known = encoder.encode(JSON.stringify(["workbench-login", account, password]));
     const proof = await crypto.subtle.sign("HMAC", key, submitted);
     if (!await crypto.subtle.verify("HMAC", key, proof, known)) return failed();
 
     const nonce = base64Url(crypto.getRandomValues(new Uint8Array(16)));
-    const token = `v1.${epochSeconds() + sessionSeconds}.${nonce}`;
-    const signature = await crypto.subtle.sign("HMAC", key, sessionPayload(token, config.password));
+    const token = `v2.${account}.${epochSeconds() + sessionSeconds}.${nonce}`;
+    const signature = await crypto.subtle.sign("HMAC", key, sessionPayload(token, password));
     return redirect("/", buildCookie(`${token}.${base64Url(new Uint8Array(signature))}`, sessionSeconds, request));
   } catch {
     return reply(503, "登录服务暂不可用。");
