@@ -7,7 +7,8 @@ import MarketStep, { evidenceModeLabel, shippingSummary, type EvidenceSaveStatus
 import { samples, demoAnalyze, demoPropose } from "@/lib/demo";
 import { withReviewedSnapshot } from "@/lib/live/reviewed-snapshot";
 import { applyQuoteCaveats, quoteKey } from "@/lib/quote-review";
-import type { DecisionNotes } from "@/lib/trial-review";
+import { restoreDecisionNotes, type DecisionNotes } from "@/lib/trial-review";
+import { marketGuidance, productGuidance } from "@/lib/market-guidance";
 import type { ReviewUpdate } from "./QuoteReview";
 import { amount, externalUrl, isZhihuCommunity, searchSourceLabel } from "@/lib/format";
 import { loadPlan, savePlan } from "@/lib/local-plan";
@@ -27,7 +28,6 @@ interface Plan {
   countries: string[];
   forceManual: boolean;
   comparisonCountry?: string;
-  actualAdCosts?: Record<string, number | null>;
   notes?: DecisionNotes;
 }
 
@@ -35,13 +35,14 @@ type StoredPlan = Omit<Plan, "step"> & { step: Step | 2; country?: string };
 type SavedPlan = StoredPlan & { previousPlan?: StoredPlan | null };
 
 function restorePlan(saved: StoredPlan): Plan {
-  // Earlier drafts stored the selected market and the old final step separately.
-  const { country, ...plan } = saved;
+  // Restore current fields explicitly so retired inputs cannot carry into calculations or the next save.
   return {
-    ...plan,
-    analysis: plan.analysis ? applyQuoteCaveats(plan.analysis, plan.product) : null,
-    step: plan.step === 2 ? 1 : plan.step,
-    comparisonCountry: plan.step === 2 ? country || plan.comparisonCountry : plan.comparisonCountry || country,
+    product: saved.product, started: saved.started, image: saved.image, countries: saved.countries, forceManual: saved.forceManual,
+    proposal: saved.proposal ? productGuidance(saved.proposal) : null,
+    analysis: saved.analysis ? applyQuoteCaveats(marketGuidance(saved.analysis), saved.product) : null,
+    notes: restoreDecisionNotes(saved.notes),
+    step: saved.step === 2 ? 1 : saved.step,
+    comparisonCountry: saved.step === 2 ? saved.country || saved.comparisonCountry : saved.comparisonCountry || saved.country,
   };
 }
 
@@ -305,9 +306,7 @@ export default function Workbench({ account }: { account: string }) {
             costs: { ...costs, revenue: costs.revenue === old.price ? next.price : costs.revenue, product: costs.product === old.cost ? next.cost : costs.product },
           };
         }) };
-        const changedCurrency = next.currency.length === 3 && next.currency !== old.currency;
-        return { ...current, product: next, analysis,
-          actualAdCosts: changedCurrency ? {} : current.actualAdCosts };
+        return { ...current, product: next, analysis };
       }
       const renamedSample = current.product.sampleId && next.name !== current.product.name;
       const fixture = renamedSample ? samples.find((sample) => sample.id === current.product.sampleId)?.product : undefined;
@@ -326,7 +325,7 @@ export default function Workbench({ account }: { account: string }) {
       } : update === "profile" ? { ...next, confirmedSpecs: changedSpecs ? [] : next.confirmedSpecs, answers: {} } : next;
       return { ...current, product: changed, notes: next.name !== current.product.name ? undefined : current.notes, ...(renamedSample ? { forceManual: false } : {}),
         ...(renamedSample && current.image.startsWith("/sample-") ? { image: "" } : {}),
-        proposal: update === "profile" ? null : current.proposal, analysis: null, comparisonCountry: undefined, actualAdCosts: {} };
+        proposal: update === "profile" ? null : current.proposal, analysis: null, comparisonCountry: undefined };
     });
   };
 
@@ -378,7 +377,7 @@ export default function Workbench({ account }: { account: string }) {
       const proposal = await analyze<Proposal>({ product, countries, phase: "propose", forceManual }, controller.signal);
       if (!controller.signal.aborted) {
         setPlan((current) => ({ ...current, proposal, countries, forceManual, product, analysis: null,
-          comparisonCountry: undefined, actualAdCosts: {} }));
+          comparisonCountry: undefined }));
         requestAnimationFrame(() => {
           if (intent !== navigationIntent.current || controller.signal.aborted) return;
           const panel = document.getElementById("candidate-plan");
@@ -407,7 +406,7 @@ export default function Workbench({ account }: { account: string }) {
         focusNextStage.current ||= followResearch || Boolean(marketEmpty?.contains(document.activeElement));
         setEvidenceSave(null);
         setPlan((current) => ({ ...current, step: followResearch ? 1 : current.step, product, analysis, forceManual,
-          comparisonCountry: undefined, actualAdCosts: {} }));
+          comparisonCountry: undefined }));
       }
     } catch (err) {
       if (!controller.signal.aborted) setError({ phase: "research", message: (err as Error).message });
@@ -427,9 +426,7 @@ export default function Workbench({ account }: { account: string }) {
         } : { ...market.costs, ...patch },
         checkoutPrice: currencyChanged ? null : checkoutPrice === undefined ? market.checkoutPrice : checkoutPrice,
       });
-      const actualAdCosts = { ...current.actualAdCosts };
-      if (currencyChanged) delete actualAdCosts[country];
-      return { ...current, actualAdCosts, analysis: { ...current.analysis, markets } };
+      return { ...current, analysis: { ...current.analysis, markets } };
     });
   };
 
@@ -563,9 +560,8 @@ export default function Workbench({ account }: { account: string }) {
           {plan.step === 1 && (marketsReady && plan.analysis
             ? <MarketStep product={plan.product} notes={plan.notes ?? {}} onNotes={(update) => setPlan((current) => ({ ...current, notes: update(current.notes ?? {}) }))}
                 onReview={reviewQuote} analysis={plan.analysis} productName={plan.product.name} onNewProduct={newProduct}
-                comparisonCountry={plan.comparisonCountry} actualAdCosts={plan.actualAdCosts ?? {}}
+                comparisonCountry={plan.comparisonCountry}
                 onInspect={inspectMarket}
-                onActualAdCost={(country, actual) => setPlan((current) => ({ ...current, actualAdCosts: { ...current.actualAdCosts, [country]: actual } }))}
                 onCosts={updateCosts} onAddEvidence={addEvidence} onUpdateQuotes={updateQuotes} evidenceSave={evidenceSave}
                 onEvidence={showEvidence} onFinding={(title, finding) => setDetails([{ type: "finding", title, finding }])} onBack={() => goTo(0)} />
             : <StepEmpty id="market-empty-title" title="比较市场"

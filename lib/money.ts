@@ -8,16 +8,16 @@ function isAmount(value: number | null | undefined): value is number {
   return typeof value === "number" && Number.isFinite(value) && value >= 0;
 }
 
-export function calculateAdAllowance(costs: Costs): number | null {
-  const { revenue, product, fulfillment, fees, returns, profit } = costs;
-  const deductions = [product, fulfillment, fees, returns, profit];
+export function calculateUnitProfit(costs: Costs): number | null {
+  const { revenue, product, fulfillment, fees, returns } = costs;
+  const deductions = [product, fulfillment, fees, returns];
   if (!/^[A-Z]{3}$/.test(costs.currency) || !isAmount(revenue) || !deductions.every(isAmount)) return null;
   return roundMoney(revenue - deductions.reduce((total, amount) => total + amount, 0));
 }
 
-export function calculateProfitGap(allowance: number | null, actual: number | null): number | null {
-  if (allowance === null || !Number.isFinite(allowance) || !isAmount(actual)) return null;
-  return roundMoney(allowance - actual);
+export function calculateProfitGap(unitProfit: number | null, target: number | null): number | null {
+  if (unitProfit === null || !Number.isFinite(unitProfit) || !isAmount(target)) return null;
+  return roundMoney(unitProfit - target);
 }
 
 export function assessEvidenceLandingPrice(price: EvidencePrice | undefined, currency: string) {

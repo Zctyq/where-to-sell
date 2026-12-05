@@ -23,27 +23,34 @@ function ask(body) {
 test("an explanation uses the current program results and rejects a citation outside this comparison", async (t) => {
   const sample = demoAnalyze(getSample("fan").product);
   sample.evidence.forEach((item) => { item.mode = "manual"; });
-  const current = () => decisionContext(sample, compareMarkets(sample), { SG: 9, MY: 2 });
+  const current = () => decisionContext(sample, compareMarkets(sample));
   const original = current();
   assert.equal(original.preferred, "SG");
-  assert.equal(original.markets[0].differenceToTarget, -3);
+  assert.equal(original.markets[0].differenceToTarget, 6);
   sample.markets[0].costs.fulfillment += 4;
   const updated = current();
   assert.equal(updated.preferred, "MY");
-  assert.equal(updated.markets[0].differenceToTarget, -7);
+  assert.equal(updated.markets[0].differenceToTarget, 2);
   let cite = updated.markets.find((m) => m.country === "MY").records[0].id;
   t.mock.method(globalThis, "fetch", async (_url, options) => {
     const request = JSON.parse(options.body);
     assert.equal(request.text.format.name, "compare_decision");
     const shown = JSON.parse(request.input[1].content);
     assert.equal(shown.程序首选国家, "MY");
-    assert.equal(shown.市场[0].每单相对目标利润的差额, -7);
+    assert.equal(shown.市场[0].每单相对目标利润的差额, 2);
+    assert.equal(shown.市场[0].预计每单利润, 6);
+    assert.equal(shown.市场[0].每单目标利润, 4);
+    assert.doesNotMatch(JSON.stringify(shown), /获客|广告费/);
     assert.equal(shown.市场[0].买家预计含运到手价, updated.markets[0].checkout);
     return Response.json({ status: "completed", output: [{ type: "message", content: [{ type: "output_text",
-      text: JSON.stringify({ reason: "复核试投表现", check: "核实首单配送费", citedIds: [cite] }) }] }] });
+      text: JSON.stringify({ reason: "复核广告投放", check: "增加获客花费", citedIds: [cite] }) }] }] });
   });
   const run = () => handleDecision(new Request("https://workbench.example/api/market-decision", { method: "POST", body: JSON.stringify(updated) }), env);
-  assert.equal((await run()).status, 200);
+  const first = await run();
+  assert.equal(first.status, 200);
+  const explanation = await first.json();
+  assert.doesNotMatch(explanation.reason + explanation.check, /投放|广告|获客/);
+  assert.match(explanation.reason, /马来西亚/);
   cite = "absent-record";
   assert.equal((await run()).status, 502);
 });
@@ -115,7 +122,7 @@ test("missing costs lead to an editable field and the model receives the reason 
   const quote = sample.evidence.find((e) => e.price);
   quote.price.referenceOnly = true;
   quote.price.matchNote = "不同装数";
-  const context = decisionContext(sample, compareMarkets(sample), {});
+  const context = decisionContext(sample, compareMarkets(sample));
   t.mock.method(globalThis, "fetch", async (_, options) => {
     const sent = JSON.parse(JSON.parse(options.body).input[1].content);
     const details = sent.市场[0].原文.find((e) => e.id === quote.id).priceDetails;
@@ -127,4 +134,20 @@ test("missing costs lead to an editable field and the model receives the reason 
   const response = await handleDecision(new Request("https://workbench.example/api/market-decision", { method: "POST", body: JSON.stringify(context) }), env);
   assert.equal(response.status, 200);
   assert.match((await response.json()).check, /调整售价、运费与成本.*系统会算出/);
+});
+
+test("restoring market advice removes old campaign instructions while keeping original seller evidence", async () => {
+  const { marketGuidance } = await loadModule("lib/market-guidance.ts");
+  const draft = demoAnalyze(getSample("fan").product, ["SG"]);
+  const market = draft.markets[0];
+  market.reversal = "查看每单广告费上限";
+  market.aiReview = { observation: market.demand, nextCheck: "加大投放预算", reconsider: "复核售价" };
+  market.obstacle = { text: "用户填报 · 来源披露了广告费", evidenceIds: ["SG-B1"] };
+  market.adaptations[0].validation = "记录获客成本";
+  const current = marketGuidance(draft);
+  assert.equal(current.markets[0].aiReview, undefined);
+  assert.match(current.markets[0].reversal, /履约费/);
+  assert.equal(current.markets[0].adaptations.some(a => a.id === market.adaptations[0].id), false);
+  assert.deepEqual(current.markets[0].obstacle, market.obstacle);
+  assert.deepEqual(current.evidence, draft.evidence);
 });

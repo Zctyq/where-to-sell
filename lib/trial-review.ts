@@ -1,9 +1,9 @@
 import type { Analysis, Market } from "./types";
-import { calculateAdAllowance } from "./money";
+import { calculateUnitProfit } from "./money";
 
 export interface TrialEntry {
   currency: string;
-  spend?: number | null;
+  fulfillmentTotal?: number | null;
   orders?: number | null;
   refunds?: number | null;
   refundLoss?: number | null;
@@ -33,6 +33,16 @@ export interface DecisionNotes {
   spares?: Record<string, SparePlan>;
 }
 
+export function restoreDecisionNotes(notes: DecisionNotes | undefined): DecisionNotes | undefined {
+  if (!notes?.rounds) return notes;
+  return { ...notes, rounds: notes.rounds.map((round) => ({
+    ...round, entries: Object.fromEntries(Object.entries(round.entries).map(([country, entry]) => {
+      const { currency, orders, refunds, refundLoss, fulfillmentTotal } = entry;
+      return [country, { currency, orders, refunds, refundLoss, fulfillmentTotal }];
+    })),
+  })) };
+}
+
 const nonnegative = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0;
 const count = (v: unknown): v is number => nonnegative(v) && Number.isSafeInteger(v);
 const cents = (n: number) => Math.sign(n) * Math.round((Math.abs(n) + Number.EPSILON) * 100) / 100;
@@ -49,30 +59,29 @@ export function validPeriod(start: string, end: string, today: string) {
 
 export function trialResult(market: Market, entry: TrialEntry | undefined, minimum: number) {
   const { currency, revenue, product, fulfillment, fees, profit } = market.costs;
-  const blank = { net: null as number | null, cpa: null as number | null, gap: null as number | null, share: null as number | null };
+  const blank = { net: null as number | null, unitProfit: null as number | null, gap: null as number | null, share: null as number | null };
   if (!entry) return { ...blank, state: "untracked", label: "本轮未记录这个市场" };
   if (entry.currency !== currency) return { ...blank, state: "currency", label: "本轮以 " + entry.currency + " 记录，请核对核算币种" };
-  const { orders, refunds, spend } = entry;
-  if (!nonnegative(spend) || !count(orders) || !count(refunds)) return { ...blank, state: "incomplete", label: "填入花费、订单数和全额退款单数" };
+  const { orders, refunds, fulfillmentTotal } = entry;
+  if (!count(orders) || !count(refunds)) return { ...blank, state: "incomplete", label: "填入已发货订单数和全额退款单数" };
   if (refunds > orders) return { ...blank, state: "invalid", label: "全额退款单数不能超过已发货订单数" };
   const net = orders - refunds;
-  if (!net) return { ...blank, net, state: "no-orders", label: spend > 0 ? "已有花费，尚无有效订单，先检查转化和退款" : "尚无有效订单" };
-  const cpa = cents(spend / net);
+  if (!net) return { ...blank, net, state: "no-orders", label: "尚无有效订单" };
   const reserve = market.costs.returns;
   const loss = entry.refundLoss ?? (refunds === 0 && nonnegative(reserve) ? net * reserve : null);
-  if (!nonnegative(loss)) return { ...blank, net, cpa, state: "incomplete", label: refunds > 0 ? "补充实际退款净支出" : "补充预计退货损失或实际退款净支出" };
-  if (!nonnegative(revenue) || !nonnegative(product) || !nonnegative(fulfillment) || !nonnegative(fees) || !nonnegative(profit)) {
-    return { ...blank, net, cpa, state: "incomplete", label: "补齐本市场的实收、成本和目标利润" };
+  if (!nonnegative(loss)) return { ...blank, net, state: "incomplete", label: refunds > 0 ? "补充实际退款净支出" : "补充预计退货损失或实际退款净支出" };
+  const shipping = fulfillmentTotal ?? (nonnegative(fulfillment) ? orders * fulfillment : null);
+  if (!nonnegative(revenue) || revenue === 0 || !nonnegative(product) || !nonnegative(shipping) || !nonnegative(fees)) {
+    return { ...blank, net, state: "incomplete", label: "补齐本市场的每单实收、货品、履约和平台费用" };
   }
-  // All shipped orders incur variable costs. Actual refund losses replace the forecast return reserve.
-  if (revenue === 0) return { ...blank, net, cpa, state: "incomplete", label: "请先核对本市场的每单实收" };
-  const total = orders * (revenue - product - fulfillment - fees) - loss - spend - net * profit;
-  const gap = cents(total / net);
-  const share = revenue > 0 ? gap / revenue : null;
-  const enough = count(minimum) && minimum >= 1 && net >= minimum;
-  if (!enough) return { net, cpa, gap, share, state: "observe", label: "继续观察，尚未达到本轮有效单数" };
-  if (gap < 0) return { net, cpa, gap, share, state: "adjust", label: "先调整预算或成本" };
-  return { net, cpa, gap, share, state: "ready", label: "达到本轮补货条件" };
+  // Refund expense includes the refunded principal. Deduct shipping once for all dispatched orders.
+  const unitProfit = cents((orders * (revenue - product - fees) - shipping - loss) / net);
+  if (!nonnegative(profit)) return { ...blank, net, unitProfit, state: "incomplete", label: "填写每单目标利润" };
+  const gap = cents(unitProfit - profit);
+  const metrics = { net, unitProfit, gap, share: gap / revenue };
+  if (!count(minimum) || minimum < 1 || net < minimum) return { ...metrics, state: "observe", label: "继续观察，尚未达到本轮有效单数" };
+  if (gap < 0) return { ...metrics, state: "adjust", label: "先复核售价、履约费用或退款损失" };
+  return { ...metrics, state: "ready", label: "达到本轮补货条件" };
 }
 
 export function reviewRound(analysis: Analysis, round: TrialRound) {
@@ -98,7 +107,7 @@ export function compareSpare(plan: SparePlan) {
 }
 
 // A quote is expressed per original order. Applying either option is a scenario and never overwrites the seller's costs.
-export function allowanceAfterSpare(market: Market, extra: number) {
-  const current = calculateAdAllowance(market.costs);
+export function profitAfterSpare(market: Market, extra: number) {
+  const current = calculateUnitProfit(market.costs);
   return current === null ? null : cents(current - extra);
 }

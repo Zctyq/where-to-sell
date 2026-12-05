@@ -5,7 +5,7 @@ import { loadModule } from "./bundle.mjs";
 const { demoAnalyze, getSample } = await loadModule("lib/demo.ts");
 const { reviewQuotes, archivedCheck, quoteKey, applyQuoteCaveats } = await loadModule("lib/quote-review.ts");
 const { compareMarkets } = await loadModule("lib/market.ts");
-const { reviewRound, trialResult, compareSpare, validPeriod, allowanceAfterSpare } = await loadModule("lib/trial-review.ts");
+const { reviewRound, trialResult, compareSpare, validPeriod, restoreDecisionNotes, profitAfterSpare } = await loadModule("lib/trial-review.ts");
 const { handleQuoteCheck } = await loadModule("lib/live/quote-check.ts");
 const fan = () => demoAnalyze(getSample("fan").product, ["SG", "MY"]);
 const storeUrl = "https://www.zooplus.de/shop/katzen/fressnapf/katzentraenke/brunnen/1169352?activeVariant=1169352.0";
@@ -35,24 +35,35 @@ test("removing one influential quote changes the preferred country, preserving t
 
 test("trial feedback can reverse the original choice, including reserves, actual refunds and no-order periods", () => {
   const p=fan(), round={start:"2026-12-01",end:"2026-12-04",initialMarket:"新加坡",minimum:5,
-    entries:{SG:{currency:"USD",orders:10,refunds:0,spend:90},MY:{currency:"USD",orders:10,refunds:0,spend:20}}};
+    entries:{SG:{currency:"USD",orders:10,refunds:0,fulfillmentTotal:130},MY:{currency:"USD",orders:10,refunds:0,fulfillmentTotal:70}}};
   const r=reviewRound(p,round);
   assert.deepEqual(r.leaders,["马来西亚"]);
   assert.deepEqual(r.rows.map((x)=>x.gap),[-3,2]);
   assert.equal(round.initialMarket,"新加坡");
   const sg=p.markets[0], base=round.entries.SG;
-  assert.equal(trialResult(sg,{...base,orders:1,spend:1},5).state,"observe");
+  assert.equal(trialResult(sg,{...base,orders:1,fulfillmentTotal:4},5).state,"observe");
   assert.equal(trialResult(sg,{...base,orders:1,refunds:2},5).state,"invalid");
-  assert.equal(trialResult(sg,{...base,orders:0,spend:10},5).cpa,null);
+  assert.equal(trialResult(sg,{...base,orders:0,fulfillmentTotal:10},5).unitProfit,null);
   assert.equal(trialResult(sg,{...base,orders:2.4},5).state,"incomplete");
   assert.equal(trialResult(sg,{...base,refunds:1},5).state,"incomplete");
   const settled=trialResult(sg,{...base,refunds:1,refundLoss:30},5);
   assert.equal(settled.net,9);
-  assert.equal(settled.cpa,10);
+  assert.equal(settled.unitProfit,0);
   assert.equal(settled.gap,-4);
   assert.equal(trialResult(sg,{...base,currency:"EUR"},5).state,"currency");
   assert.equal(validPeriod("2026-02-31","2026-12-04","2026-12-05"),false);
   assert.equal(validPeriod("2026-12-05","2026-12-06","2026-12-05"),false);
+});
+
+test("restored rounds keep orders and refunds and never reuse a retired spending value as shipping", () => {
+  const market = fan().markets[0];
+  const old = { currency: "USD", orders: 10, refunds: 0, spend: 90 };
+  const notes = restoreDecisionNotes({ rounds: [{ entries: { SG: old } }] });
+  const entry = notes.rounds[0].entries.SG;
+  assert.equal("spend" in entry, false);
+  assert.equal(entry.fulfillmentTotal, undefined);
+  assert.equal(trialResult(market, entry, 5).unitProfit, 10);
+  assert.equal(trialResult(market, { ...entry, fulfillmentTotal: 0 }, 5).unitProfit, 14);
 });
 
 test("thresholds use comparable per-order costs and handle zero, never cheaper, and missing inputs", () => {
@@ -64,7 +75,7 @@ test("thresholds use comparable per-order costs and handle zero, never cheaper, 
   assert.equal(compareSpare({...base,unit:0,serviceShipping:0}).threshold,null);
   assert.ok(compareSpare({...base,packedShipping:10}).threshold>100);
   assert.equal(compareSpare({...base,incidence:101}).expected,null);
-  assert.equal(allowanceAfterSpare(fan().markets[0],2),4);
+  assert.equal(profitAfterSpare(fan().markets[0],2),8);
 });
 
 const request = (url = storeUrl) => new Request("https://batchhop.example/api/quote-check",{method:"POST",

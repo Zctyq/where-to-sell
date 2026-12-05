@@ -3,7 +3,7 @@ import test from "node:test";
 import { loadModule } from "./bundle.mjs";
 
 const { assessMarket, compareMarkets } = await loadModule("lib/market.ts");
-const { assessEvidenceLandingPrice, calculateAdAllowance, calculateProfitGap } = await loadModule("lib/money.ts");
+const { assessEvidenceLandingPrice, calculateUnitProfit, calculateProfitGap } = await loadModule("lib/money.ts");
 
 function market(country, fulfillment, currency = "USD", revenue = 30) {
   return {
@@ -27,16 +27,32 @@ function plan(markets, quotes) {
   return { markets, candidates, evidence: [...demand, ...quotes] };
 }
 
-test("fulfillment cost lowers the ad limit and exposes the exact gap to target profit", () => {
+test("changing fulfillment changes unit profit and the gap without any other input", () => {
   const { costs } = market("US", 3);
-  assert.equal(calculateAdAllowance(costs), 6);
-  const allowance = calculateAdAllowance({ ...costs, fulfillment: 6 });
-  assert.equal(allowance, 3);
-  assert.equal(calculateProfitGap(allowance, 4), -1);
-  assert.equal(calculateProfitGap(allowance, 3), 0);
-  assert.equal(calculateProfitGap(allowance, 0), 3);
-  assert.equal(calculateProfitGap(allowance, null), null);
-  assert.equal(calculateProfitGap(null, 4), null);
+  assert.equal(calculateUnitProfit(costs), 10);
+  const profit = calculateUnitProfit({ ...costs, fulfillment: 6 });
+  assert.equal(profit, 7);
+  assert.equal(calculateProfitGap(profit, 4), 3);
+  assert.equal(calculateProfitGap(profit, 7), 0);
+  assert.equal(calculateProfitGap(profit, 8), -1);
+  assert.equal(calculateProfitGap(profit, null), null);
+  assert.equal(calculateUnitProfit({ ...costs, profit: null }), 10);
+  assert.equal(calculateUnitProfit({ ...costs, returns: null }), null);
+  assert.equal(calculateUnitProfit({ ...costs, fulfillment: 15 }), -2);
+  assert.equal(calculateProfitGap(-2, 4), -6);
+});
+
+test("a market exactly on target qualifies until its shipping cost rises one cent", () => {
+  const candidate = market("US", 9);
+  const analysis = plan([candidate], [quote("US", "A", 30)]);
+  const equal = compareMarkets(analysis);
+  assert.equal(equal.preferred.unitProfit, 4);
+  assert.equal(equal.costChange.additionalFulfillment, 0.01);
+  candidate.costs.fulfillment += 0.01;
+  assert.deepEqual(compareMarkets(analysis).assessments[0].issues, ["below-target"]);
+  assert.equal(compareMarkets(analysis).preferred, null);
+  Object.assign(candidate.costs, { revenue: 0, product: 0, fulfillment: 0, fees: 0, returns: 0, profit: 0 });
+  assert.equal(compareMarkets(analysis).assessments[0].verdict, "adjust");
 });
 
 test("the thinner market's fourth ordinary quote increases evidence coverage without changing the choice", () => {
@@ -51,11 +67,11 @@ test("the thinner market's fourth ordinary quote increases evidence coverage wit
   assert.equal(before.alternative.sampleCount, 3);
   assert.equal(after.alternative.sampleCount, 4);
   assert.equal(after.alternative.priceHigh, 35);
-  assert.equal(after.alternative.allowance, 3);
+  assert.equal(after.alternative.profitGap, 3);
   assert.equal(before.preferred.market.candidate.country, "US");
   assert.equal(after.preferred.market.candidate.country, "US");
-  assert.equal(after.preferred.allowance, 6);
-  assert.equal(after.basis, "ad-allowance");
+  assert.equal(after.preferred.profitGap, 6);
+  assert.equal(after.basis, "profit-gap");
   assert.equal(after.costChange.additionalFulfillment, 3.01);
   assert.equal(after.costChange.replacement.market.candidate.country, "CA");
 
@@ -117,15 +133,15 @@ test("the same foreign quote enters and leaves comparison with its exchange rate
   assert.equal(assess().prices[0].price.amount, 20);
 });
 
-test("mixed currencies use budget share and use stable candidate order for exact ties", () => {
+test("mixed currencies use profit gap as a share of revenue and use stable candidate order for exact ties", () => {
   const mixed = plan([market("US", 3), market("CA", 14, "CAD", 40)], [
     quote("US", "A", 35), quote("CA", "B", 45, { currency: "CAD" }),
   ]);
   const ranked = compareMarkets(mixed);
-  assert.equal(ranked.basis, "allowance-share");
+  assert.equal(ranked.basis, "profit-gap-share");
   assert.equal(ranked.preferred.market.candidate.country, "US");
-  assert.equal(ranked.preferred.allowanceShare, 0.2);
-  assert.equal(ranked.alternative.allowanceShare, 0.125);
+  assert.equal(ranked.preferred.gapShare, 0.2);
+  assert.equal(ranked.alternative.gapShare, 0.125);
   assert.equal(ranked.costChange.additionalFulfillment, 2.26);
 
   const tied = plan([market("US", 3), market("CA", 3)], [quote("US", "A", 35), quote("CA", "B", 35)]);

@@ -1,8 +1,8 @@
 import { isZhihuCommunity } from "./format";
-import { calculateAdAllowance, calculateProfitGap, evidenceLandingPrice } from "./money";
+import { calculateUnitProfit, calculateProfitGap, evidenceLandingPrice } from "./money";
 import type { Analysis, Evidence, Market, Verdict } from "./types";
 
-type MarketIssue = "nonpositive-allowance" | "missing-costs" | "missing-demand" | "missing-checkout" |
+type MarketIssue = "below-target" | "zero-revenue" | "missing-costs" | "missing-demand" | "missing-checkout" |
   "missing-comparable" | "above-comparable-range";
 
 export function assessMarket(market: Market, evidence: Evidence[]) {
@@ -23,35 +23,37 @@ export function assessMarket(market: Market, evidence: Evidence[]) {
   const hasDemand = localEvidence.some((item) => item.kind === "demand" && market.demand.evidenceIds.includes(item.id));
 
   const { costs, checkoutPrice: checkout } = market;
-  const allowance = calculateAdAllowance(costs);
-  const allowanceShare = allowance !== null && costs.revenue ? allowance / costs.revenue : null;
+  const unitProfit = calculateUnitProfit(costs);
+  const profitGap = calculateProfitGap(unitProfit, costs.profit);
+  const gapShare = profitGap !== null && costs.revenue ? profitGap / costs.revenue : null;
   const priceHeadroom = checkout !== null && priceHigh !== null ? (priceHigh > 0 ? (priceHigh - checkout) / priceHigh : 0) : null;
   const issues: MarketIssue[] = [];
-  if (allowance !== null && allowance <= 0) issues.push("nonpositive-allowance");
-  if (allowance === null) issues.push("missing-costs");
+  if (costs.revenue === 0) issues.push("zero-revenue");
+  if (profitGap !== null && profitGap < 0) issues.push("below-target");
+  if (profitGap === null) issues.push("missing-costs");
   if (!hasDemand) issues.push("missing-demand");
   if (checkout === null) issues.push("missing-checkout");
   if (priceHigh === null) issues.push("missing-comparable");
   if (checkout !== null && priceHigh !== null && checkout > priceHigh) issues.push("above-comparable-range");
 
   let verdict: Verdict = "trial";
-  if (allowance !== null && allowance <= 0) verdict = "adjust";
-  else if (allowance === null || !hasDemand || checkout === null || priceHigh === null) verdict = "research";
+  if (issues.includes("below-target") || issues.includes("zero-revenue")) verdict = "adjust";
+  else if (profitGap === null || !hasDemand || checkout === null || priceHigh === null) verdict = "research";
   else if (checkout > priceHigh) verdict = "adjust";
 
   return {
     market, prices, comparable, sampleCount: comparable.length, priceLow, priceHigh, hasDemand,
-    checkout, allowance, allowanceShare, priceHeadroom, verdict, issues,
+    checkout, unitProfit, profitGap, gapShare, priceHeadroom, verdict, issues,
   };
 }
 
 type MarketAssessment = ReturnType<typeof assessMarket>;
-type TrialMarket = MarketAssessment & { allowance: number; allowanceShare: number; priceHeadroom: number };
-type RankingBasis = "single" | "ad-allowance" | "allowance-share" | "price-headroom" | "candidate-order" | "none";
+type TrialMarket = MarketAssessment & { unitProfit: number; profitGap: number; gapShare: number; priceHeadroom: number };
+type RankingBasis = "single" | "profit-gap" | "profit-gap-share" | "price-headroom" | "candidate-order" | "none";
 
 function isTrial(assessment: MarketAssessment): assessment is TrialMarket {
-  return assessment.verdict === "trial" && assessment.allowance !== null &&
-    assessment.allowanceShare !== null && assessment.priceHeadroom !== null;
+  return assessment.verdict === "trial" && assessment.unitProfit !== null && assessment.profitGap !== null &&
+    assessment.gapShare !== null && assessment.priceHeadroom !== null;
 }
 
 function relativeDifference(a: number, b: number): number {
@@ -62,14 +64,14 @@ function relativeDifference(a: number, b: number): number {
 function rankTrials(trials: TrialMarket[], candidateOrder: Map<string, number>) {
   const useShare = new Set(trials.map(({ market }) => market.costs.currency)).size > 1;
   const economics = (a: TrialMarket, b: TrialMarket) => useShare
-    ? relativeDifference(a.allowanceShare, b.allowanceShare)
-    : a.allowance - b.allowance;
+    ? relativeDifference(a.gapShare, b.gapShare)
+    : a.profitGap - b.profitGap;
   const price = (a: TrialMarket, b: TrialMarket) => relativeDifference(a.priceHeadroom, b.priceHeadroom);
   const position = ({ market }: TrialMarket) => candidateOrder.get(market.candidate.country) ?? candidateOrder.size;
   const [preferred = null, alternative = null] = [...trials].sort((a, b) =>
     economics(b, a) || price(b, a) || position(a) - position(b));
   const basis: RankingBasis = !preferred ? "none" : !alternative ? "single"
-    : economics(preferred, alternative) ? (useShare ? "allowance-share" : "ad-allowance")
+    : economics(preferred, alternative) ? (useShare ? "profit-gap-share" : "profit-gap")
     : price(preferred, alternative) ? "price-headroom" : "candidate-order";
   return { preferred, alternative, basis, useShare };
 }
@@ -80,15 +82,16 @@ function findCostChange(preferred: TrialMarket, trials: TrialMarket[], candidate
   if (fulfillment === null || !revenue) return null;
 
   const firstAfterIncrease = (cents: number) => {
-    const allowance = calculateAdAllowance({ ...costs, fulfillment: fulfillment + cents / 100 });
-    const updated = allowance !== null && allowance > 0
-      ? trials.map((trial) => trial === preferred ? { ...preferred, allowance, allowanceShare: allowance / revenue } : trial)
+    const unitProfit = calculateUnitProfit({ ...costs, fulfillment: fulfillment + cents / 100 });
+    const profitGap = calculateProfitGap(unitProfit, costs.profit);
+    const updated = unitProfit !== null && profitGap !== null && profitGap >= 0
+      ? trials.map((trial) => trial === preferred ? { ...preferred, unitProfit, profitGap, gapShare: profitGap / revenue } : trial)
       : trials.filter((trial) => trial !== preferred);
     return rankTrials(updated, candidateOrder).preferred;
   };
 
-  // Search in the same cent increments used for displayed allowances. A tie can still favor the current choice.
-  let high = Math.round(preferred.allowance * 100) + 1;
+  // Search in the same cent increments used for displayed profit figures. A tie can still favor the current choice.
+  let high = Math.round(preferred.profitGap * 100) + 1;
   if (!Number.isSafeInteger(high)) return null;
   let low = 1;
   while (low < high) {
@@ -124,7 +127,7 @@ export function compareMarkets(analysis: Analysis) {
 }
 
 // Send the displayed calculations to the model, including edits made since research.
-export function decisionContext(analysis: Analysis, comparison: ReturnType<typeof compareMarkets>, actual: Record<string, number | null>) {
+export function decisionContext(analysis: Analysis, comparison: ReturnType<typeof compareMarkets>) {
   return {
     product: analysis.productName ?? "", preferred: comparison.preferred?.market.candidate.country ?? null,
     rankingBasis: comparison.basis,
@@ -138,8 +141,8 @@ export function decisionContext(analysis: Analysis, comparison: ReturnType<typeo
       const records = [...local.filter((e) => relevant.has(e.id)), ...local.filter((e) => !relevant.has(e.id))].slice(0, 8);
       return { country, name: market.candidate.name, currency: market.costs.currency, verdict: result.verdict,
         sampleCount: result.sampleCount, checkout: result.checkout, priceLow: result.priceLow, priceHigh: result.priceHigh,
-        allowableCost: result.allowance, observedCost: actual[country] ?? null,
-        differenceToTarget: calculateProfitGap(result.allowance, actual[country] ?? null), missing: result.issues,
+        estimatedProfit: result.unitProfit, targetProfit: market.costs.profit,
+        differenceToTarget: result.profitGap, missing: result.issues,
         records: records.map((e) => ({ id: e.id, kind: e.kind, product: e.product.slice(0, 250), quote: e.quote.slice(0, 700),
           source: e.source ?? e.mode, date: e.date, referenceOnly: Boolean(e.price?.referenceOnly || (e.price?.sellerExcluded ?? e.price?.reviewPending)),
           priceDetails: e.price ? { amount: e.price.amount, currency: e.price.currency, shipping: e.price.shipping,

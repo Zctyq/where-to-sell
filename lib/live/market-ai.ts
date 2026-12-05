@@ -45,7 +45,7 @@ export async function explainMarkets(config: ProviderConfig, product: Product, a
       "为每条价格记录返回 id、匹配类型和可核对的中文理由。对照卖家确认的规格与问答。关键规格没有依据填 unknown；不同装数或规格填 variant；配件单品填 accessory。相同用途且满足已确认比价条件方可 comparable。referenceOnly 不能升级。不要编造规格。",
       "用中文写一条影响卖家决定的具体当地观察、下一件值得核查的事和什么结果会推翻这个依据。observation 中每个事实都要由本次返回的 evidenceIds 支持。优先引用买家或当地零售资料，知乎经历只作为个案。没有依据时 evidenceIds 返回空数组。",
       "public-snapshot 是采集日的公开记录，只能表述为留档当日标价或当时的买家反馈。不要称为今日价格、日常价或成交价。",
-      "请勿输出网址、市场排名、广告预算、利润或试卖资格，它们由程序独立计算并会随费用变化。不要把单个用户的意见推成普遍趋势。",
+      "判断限定在商品规格、当地需求、价格证据与履约核查。请勿输出网址。市场排名、利润和试卖资格由程序计算。不要把单个用户的意见推成普遍趋势。",
     ].join("\n"), { name: product.name, specs: product.confirmedSpecs ?? [], answers, changes: product.changes,
       market: market.candidate.name, records }, review).catch((error) => {
       if (!(error instanceof ProviderError)) throw error;

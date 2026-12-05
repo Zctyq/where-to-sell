@@ -33,7 +33,7 @@ export default function TrialReview({ analysis, rounds, preferred, onRounds }: {
     {rounds.length > 0 && <div className="decision-actions"><label>试卖记录<select value={round ? roundId(round) : ""} onChange={(e) => { choose(e.target.value); setAdding(false); }}>
       {[...rounds].reverse().map((r) => <option key={roundId(r)} value={roundId(r)}>{when(r)}</option>)}</select></label>
       <button type="button" className="text-button" onClick={() => { setAdding(!adding); setError(""); }}>{adding ? "收起日期" : "添加另一轮试卖"}</button></div>}
-    {(!round || adding) && <div className="decision-entry"><p>为本轮选择相同的起止日期，再按市场填写花费、订单和退款。</p>
+    {(!round || adding) && <div className="decision-entry"><p>为本轮选择相同的起止日期，再按市场填写订单、退款和履约费用。</p>
       <div className="decision-fields"><label>开始日期<input type="date" max={day} value={start} onChange={(e) => setStart(e.target.value)} /></label>
       <label>结束日期<input type="date" max={day} min={start} value={end} onChange={(e) => setEnd(e.target.value)} /></label></div>
       <button type="button" className="button button-primary" onClick={create}>记录这轮试卖</button>
@@ -45,22 +45,22 @@ export default function TrialReview({ analysis, rounds, preferred, onRounds }: {
       <label className="minimum-orders">每个市场至少多少有效单再比较<input type="number" min="1" step="1" value={round.minimum || ""}
         onChange={(e) => { const n = Number(e.target.value); if (Number.isSafeInteger(n) && n >= 0) change((r) => ({ ...r, minimum: n })); }} /></label>
       {round.minimum < 1 && <p className="field-note">请输入至少 1 单。默认 5 单是可调整的试卖门槛。</p>}
-      <div className="trial-markets">{result.rows.map(({ market, label, cpa, gap, net, state }) => {
+      <div className="trial-markets">{result.rows.map(({ market, label, unitProfit, gap, net, state }) => {
         const { country, name } = market.candidate;
         const entry = round.entries[country];
         if (!entry) return <div key={country}><h4>{name}</h4><p>{label}</p></div>;
-        const fields = [["spend", "获客总花费"], ["orders", "已发货订单数"], ["refunds", "全额退款单数"], ["refundLoss", "实际退款净支出"]] as const;
+        const fields = [["orders", "已发货订单数"], ["refunds", "全额退款单数"], ["fulfillmentTotal", "本轮实际履约总费用"], ["refundLoss", "实际退款净支出"]] as const;
         return <fieldset key={country} className="trial-market"><legend>{name} · {entry.currency}</legend>
           <div className="trial-fields">{fields.map(([key, title]) => <label key={key}>{title}
             <input type="number" step={key === "orders" || key === "refunds" ? "1" : "0.01"} min="0" aria-label={name + " " + title}
-              value={entry[key] ?? ""} placeholder={key === "refundLoss" ? "可选" : undefined}
+              value={entry[key] ?? ""} placeholder={key === "refundLoss" || key === "fulfillmentTotal" ? "可选" : undefined}
               onChange={(e) => record(country, key, numberValue(e.target.value))} /></label>)}</div>
           <p className={"trial-state " + (state === "ready" ? "positive" : "")}>{label}</p>
-          {net !== null && <p>有效订单 {net} 单{cpa !== null && " · 每单获客 " + amount(cpa, entry.currency)}</p>}
-          {gap !== null && <p>每个有效订单比目标利润{gap < 0 ? "少 " : "多 "}{amount(Math.abs(gap), entry.currency)}</p>}
+          {net !== null && <p>有效订单 {net} 单{unitProfit !== null && " · 每个有效订单利润 " + amount(unitProfit, entry.currency)}</p>}
+          {gap !== null && <p>{gap === 0 ? "每个有效订单刚好达到目标利润" : "每个有效订单比目标利润" + (gap < 0 ? "少 " : "多 ") + amount(Math.abs(gap), entry.currency)}</p>}
           </fieldset>;
       })}</div>
-      <details className="decision-method"><summary>退款和利润怎么算</summary><p>有效订单为已发货订单减全额退款单。已发货订单均计入货品、履约和平台费用。每个有效订单按该市场当前填写的目标利润衡量。</p>
+      <details className="decision-method"><summary>退款和利润怎么算</summary><p>有效订单为已发货订单减全额退款单。已发货订单均计入货品和平台费用。履约总费用留空时，按已发货单数乘以市场中填写的单件履约费；填入实际总额后以该金额核算。每个有效订单按该市场当前填写的目标利润衡量。</p>
         <p>实际退款净支出包括退回买家的金额与额外退件费用，扣除可回收款，避免重复计费。没有全额退款且仍在退货期可留空，按预计退货损失预留；已结清且没有损失可填 0。</p></details></>}
   </section>;
 }

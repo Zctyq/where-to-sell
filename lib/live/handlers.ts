@@ -1,3 +1,4 @@
+import { marketGuidance, productGuidance } from "../market-guidance";
 import { demoAnalyze, demoPropose } from "../demo";
 import { liveAnalyze, livePropose } from "./analysis";
 import { ProviderError, providerConfig, searchConfig } from "./providers";
@@ -25,10 +26,10 @@ export async function handleAnalyze(request: Request, env: ServiceEnvironment = 
       }
       return demoPropose(product, priorCountries);
     };
-    if (phase === "propose") return Response.json(await propose());
+    if (phase === "propose") return Response.json(productGuidance(await propose()));
     const initial = proposal && (!proposal.productName || proposal.productName === product.name) && !forceManual
       ? proposal : await propose();
-    const confirmed = config ? await refineQueries(config, product, initial) : initial;
+    const confirmed = config ? await refineQueries(config, product, productGuidance(initial)) : productGuidance(initial);
     // Only seller-confirmed fields from the supplier description enter research.
     const researchProduct = { ...product, supplierText: undefined };
     const offline = () => demoAnalyze(researchProduct, priorCountries, confirmed);
@@ -45,10 +46,10 @@ export async function handleAnalyze(request: Request, env: ServiceEnvironment = 
         market.rationale.text = "先补齐当地买家反馈、零售报价、单件运费和每单成本，再评估试卖。";
       }
     }
-    if (forceManual) return Response.json(applyQuoteCaveats(withReviewedSnapshot(result, researchProduct), researchProduct));
+    if (forceManual) return Response.json(applyQuoteCaveats(marketGuidance(withReviewedSnapshot(result, researchProduct)), researchProduct));
     const enriched = await withStorefrontPrices(withReviewedSnapshot(result, researchProduct), researchProduct);
     const analyzed = config ? await explainMarkets(config, researchProduct, enriched) : enriched;
-    return Response.json(applyQuoteCaveats(analyzed, researchProduct));
+    return Response.json(applyQuoteCaveats(marketGuidance(analyzed), researchProduct));
   } catch (error) {
     return errorResponse(error);
   }

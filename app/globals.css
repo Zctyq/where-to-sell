@@ -329,13 +329,11 @@ a { color: var(--brand-dark); }
 .market-evidence-summary, .market-economics { display: grid; gap: 6px; padding: 12px 0; border-top: 1px solid var(--line); }
 .market-evidence-summary h4, .market-economics h4, .market-evidence-summary p { font-size: .9rem; }
 .market-price strong { display: block; }
-.allowance-box { display: grid; gap: 2px; padding: 10px 12px; border-radius: 10px; background: #f1ebfc; color: #462a95; }
-.allowance-box span { font-size: .88rem; font-weight: 690; }
-.allowance-box output { font-size: 1.55rem; font-weight: 800; }
-.allowance-negative { color: #8b302f; background: #fff0ef; }
-.actual-ad-cost { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: center; gap: 5px; margin-top: 3px; font-size: .88rem; font-weight: 650; }
-.actual-ad-cost span { color: var(--muted); font-size: .8rem; font-weight: 450; }
-.actual-ad-cost input { justify-self: end; width: 100%; max-width: 110px; min-width: 0; min-height: 40px; border: 1px solid #ddd6ea; border-radius: 9px; padding: 7px 9px; color: var(--ink); font-weight: 450; }
+.unit-profit-box { display: grid; gap: 2px; padding: 10px 12px; border-radius: 10px; background: #f1ebfc; color: #462a95; }
+.unit-profit-box span { font-size: .88rem; font-weight: 690; }
+.unit-profit-box output { font-size: 1.55rem; font-weight: 800; }
+.market-economics > .text-button { justify-self: start; }
+.unit-profit-negative { color: #8b302f; background: #fff0ef; }
 .profit-gap p { border-radius: 8px; padding: 6px 9px; background: #eff8e7; color: #31561c; font-size: .9rem; font-weight: 670; }
 .profit-gap .profit-shortfall { background: #fff0ef; color: #8b302f; }
 .profit-gap .field-note { background: var(--surface); color: var(--muted); font-weight: 450; }
