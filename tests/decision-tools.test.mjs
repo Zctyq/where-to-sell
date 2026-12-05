@@ -111,6 +111,12 @@ test("live verification only attaches verbatim evidence from independent search 
   const run=async()=> (await handleQuoteCheck(request("https://retail.example/item"),env)).json();
   const a=await run();
   assert.equal(a.status,"supported");assert.equal(a.sources[0].url,endpoint);
+  const input=await request("https://retail.example/item").json();
+  const exact=await handleQuoteCheck(new Request("https://batchhop.example/api/quote-check",{method:"POST",
+    body:JSON.stringify({...input,product:"Fountain 910-006559"})}),env);
+  const guarded=await exact.json();
+  assert.equal(guarded.status,"unresolved");assert.match(guarded.reason,/910-006559/);
+  assert.equal(guarded.sources[0].origin,"lead");
   fakeExcerpt=true;
   const b=await run();
   assert.equal(b.status,"unresolved");assert.ok(!JSON.stringify(b).includes("invented value"));
