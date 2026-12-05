@@ -41,7 +41,25 @@ export interface Candidate {
   queryTerms: string[];
 }
 
+export interface QuoteSource {
+  title: string;
+  url: string;
+  quote: string;
+  date: string;
+  origin: "archive" | "search" | "lead" | "page";
+}
+
+export interface QuoteCheck {
+  status: "conflict" | "supported" | "unresolved";
+  reason: string;
+  sources: QuoteSource[];
+  notice?: string;
+}
+
 export interface EvidencePrice {
+  sellerExcluded?: boolean;
+  reviewPending?: boolean;
+  checked?: { key: string; result: QuoteCheck };
   matchNote?: string;
   amount: number;
   currency: string;

@@ -105,14 +105,22 @@ function findCostChange(preferred: TrialMarket, trials: TrialMarket[], candidate
   };
 }
 
-export function compareMarkets(analysis: Analysis) {
+export function rankMarkets(analysis: Analysis) {
   const assessments = analysis.markets.map((market) => assessMarket(market, analysis.evidence));
   const trials = assessments.filter(isTrial);
   const candidateOrder = new Map(analysis.candidates.map(({ country }, index) => [country, index]));
   const ranking = rankTrials(trials, candidateOrder);
+  return { assessments, ...ranking };
+}
+
+export function compareMarkets(analysis: Analysis) {
+  const ranking = rankMarkets(analysis);
+  const { assessments } = ranking;
+  const trials = assessments.filter(isTrial);
+  const candidateOrder = new Map(analysis.candidates.map(({ country }, index) => [country, index]));
   const costChange = ranking.preferred ? findCostChange(ranking.preferred, trials, candidateOrder) : null;
   const evidenceReplacement = ranking.preferred ? rankTrials(trials.filter((trial) => trial !== ranking.preferred), candidateOrder).preferred : null;
-  return { assessments, ...ranking, costChange, evidenceReplacement };
+  return { ...ranking, costChange, evidenceReplacement };
 }
 
 // Send the displayed calculations to the model, including edits made since research.
@@ -133,9 +141,9 @@ export function decisionContext(analysis: Analysis, comparison: ReturnType<typeo
         allowableCost: result.allowance, observedCost: actual[country] ?? null,
         differenceToTarget: calculateProfitGap(result.allowance, actual[country] ?? null), missing: result.issues,
         records: records.map((e) => ({ id: e.id, kind: e.kind, product: e.product.slice(0, 250), quote: e.quote.slice(0, 700),
-          source: e.source ?? e.mode, date: e.date, referenceOnly: Boolean(e.price?.referenceOnly),
+          source: e.source ?? e.mode, date: e.date, referenceOnly: Boolean(e.price?.referenceOnly || (e.price?.sellerExcluded ?? e.price?.reviewPending)),
           priceDetails: e.price ? { amount: e.price.amount, currency: e.price.currency, shipping: e.price.shipping,
-            shippingNote: (e.price.shippingNote ?? "").slice(0, 600), matching: (e.price.matchNote ?? "").slice(0, 300) } : null })),
+            shippingNote: (e.price.shippingNote ?? "").slice(0, 600), matching: e.price.sellerExcluded ? "卖家已排除此条报价，仅供参考。" : (e.price.matchNote ?? "").slice(0, 300) } : null })),
       };
     }),
   };

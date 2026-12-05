@@ -4,7 +4,11 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import ProductStep from "./ProductStep";
 import brand from "@/lib/brand.json";
 import MarketStep, { evidenceModeLabel, shippingSummary, type EvidenceSaveStatus } from "./MarketStep";
-import { samples } from "@/lib/demo";
+import { samples, demoAnalyze, demoPropose } from "@/lib/demo";
+import { withReviewedSnapshot } from "@/lib/live/reviewed-snapshot";
+import { applyQuoteCaveats, quoteKey } from "@/lib/quote-review";
+import type { DecisionNotes } from "@/lib/trial-review";
+import type { ReviewUpdate } from "./QuoteReview";
 import { amount, externalUrl, isZhihuCommunity, searchSourceLabel } from "@/lib/format";
 import { loadPlan, savePlan } from "@/lib/local-plan";
 import type { Analysis, AnalyzeRequest, Costs, Evidence, Finding, Product, Proposal, Sample } from "@/lib/types";
@@ -24,6 +28,7 @@ interface Plan {
   forceManual: boolean;
   comparisonCountry?: string;
   actualAdCosts?: Record<string, number | null>;
+  notes?: DecisionNotes;
 }
 
 type StoredPlan = Omit<Plan, "step"> & { step: Step | 2; country?: string };
@@ -34,6 +39,7 @@ function restorePlan(saved: StoredPlan): Plan {
   const { country, ...plan } = saved;
   return {
     ...plan,
+    analysis: plan.analysis ? applyQuoteCaveats(plan.analysis, plan.product) : null,
     step: plan.step === 2 ? 1 : plan.step,
     comparisonCountry: plan.step === 2 ? country || plan.comparisonCountry : plan.comparisonCountry || country,
   };
@@ -318,7 +324,7 @@ export default function Workbench({ account }: { account: string }) {
         cost: next.cost === fixture.cost ? null : next.cost,
         answers: {},
       } : update === "profile" ? { ...next, confirmedSpecs: changedSpecs ? [] : next.confirmedSpecs, answers: {} } : next;
-      return { ...current, product: changed, ...(renamedSample ? { forceManual: false } : {}),
+      return { ...current, product: changed, notes: next.name !== current.product.name ? undefined : current.notes, ...(renamedSample ? { forceManual: false } : {}),
         ...(renamedSample && current.image.startsWith("/sample-") ? { image: "" } : {}),
         proposal: update === "profile" ? null : current.proposal, analysis: null, comparisonCountry: undefined, actualAdCosts: {} };
     });
@@ -454,6 +460,27 @@ export default function Workbench({ account }: { account: string }) {
     return { ...current, analysis: { ...current.analysis, evidence } };
   });
 
+  const reviewQuote: ReviewUpdate = (original, patch) => saveEvidence(original.country, (current) => {
+    const analysis = current.analysis;
+    if (!analysis) return current;
+    const row = analysis.evidence.find((e) => e.id === original.id && e.country === original.country);
+    if (!row?.price || quoteKey(row) !== quoteKey(original)) return current;
+    return { ...current, analysis: { ...analysis, evidence: analysis.evidence.map((e) => e === row ? { ...e, price: { ...row.price!, ...patch } } : e) } };
+  });
+
+  const openFountainCase = () => {
+    if (savingEvidence.current || pending.current) return;
+    if (plan.started && plan.product.name.trim()) setPreviousPlan(plan);
+    setEvidenceSave(null);
+    setDetails([]);
+    const product: Product = { ...emptyProduct, name: "宠物饮水器", currency: "EUR", changes: ["包装与说明", "配件"] };
+    const countries = ["DE", "US"];
+    const proposal = demoPropose(product, countries);
+    const analysis = withReviewedSnapshot(demoAnalyze(product, countries, proposal), product);
+    focusNextStage.current = true;
+    setPlan({ ...initialPlan, started: true, step: 1, forceManual: true, product, proposal, analysis, countries, comparisonCountry: "DE" });
+  };
+
   const currentEvidence = plan.analysis?.evidence ?? [];
   const detail = details.at(-1);
   const showEvidence = (id: string) => setDetails((current) => [...current, { type: "evidence", id }]);
@@ -526,6 +553,7 @@ export default function Workbench({ account }: { account: string }) {
                   <p id="product-start-hint">先填名称，其他信息可稍后补</p>
                 </div>
               </div>
+              <button type="button" className="text-button case-entry" onClick={openFountainCase}>打开德国饮水器报价核查案例</button>
             </div>
             <figure className="start-visual">
               <img src={samples[0].image} width="1080" height="1080" alt="" fetchPriority="high" />
@@ -533,7 +561,8 @@ export default function Workbench({ account }: { account: string }) {
             </figure>
           </section>)}
           {plan.step === 1 && (marketsReady && plan.analysis
-            ? <MarketStep analysis={plan.analysis} productName={plan.product.name} onNewProduct={newProduct}
+            ? <MarketStep product={plan.product} notes={plan.notes ?? {}} onNotes={(update) => setPlan((current) => ({ ...current, notes: update(current.notes ?? {}) }))}
+                onReview={reviewQuote} analysis={plan.analysis} productName={plan.product.name} onNewProduct={newProduct}
                 comparisonCountry={plan.comparisonCountry} actualAdCosts={plan.actualAdCosts ?? {}}
                 onInspect={inspectMarket}
                 onActualAdCost={(country, actual) => setPlan((current) => ({ ...current, actualAdCosts: { ...current.actualAdCosts, [country]: actual } }))}
@@ -545,6 +574,8 @@ export default function Workbench({ account }: { account: string }) {
                   : "先准备商品并开始调研，就能在这里比较当地报价和需求依据。"}
                 action="返回准备商品" onAction={() => goTo(0)} />)}
         </div>}
+        {ready && plan.started && !busy && !(plan.product.name === "宠物饮水器" && plan.analysis?.mode === "manual" && plan.comparisonCountry === "DE") &&
+          <button type="button" disabled={evidenceSaving} className="text-button case-entry" onClick={openFountainCase}>打开德国饮水器报价核查案例</button>}
       </div>
     </main>
     <footer className="site-footer"><strong>{brand.name}</strong><span>商品方案保存在当前浏览器。</span></footer>

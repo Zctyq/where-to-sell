@@ -1,4 +1,5 @@
 import { handleAnalyze } from "../lib/live/handlers";
+import { handleQuoteCheck } from "../lib/live/quote-check";
 import { handleDecision } from "../lib/live/decision";
 import { handleZhihuSearch } from "../lib/live/zhihu-search";
 import { handleLogin, handleLogout, sessionUser } from "../lib/auth";
@@ -7,6 +8,7 @@ import { protectedApi, redirectTo, showLogin } from "../lib/access-routes";
 const routes = new Map([
   ["/api/analyze", handleAnalyze],
   ["/api/market-decision", handleDecision],
+  ["/api/quote-check", handleQuoteCheck],
   ["/api/zhihu/search", handleZhihuSearch],
 ]);
 

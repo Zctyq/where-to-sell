@@ -5,6 +5,7 @@ import { amount, externalUrl, isZhihuCommunity, modeLabel, numberValue, searchSo
 import { compareMarkets, decisionContext } from "@/lib/market";
 import { assessEvidenceLandingPrice, calculateProfitGap } from "@/lib/money";
 import type { Analysis, Costs, Evidence, EvidencePrice, Finding, Market } from "@/lib/types";
+import DecisionTools, { type DecisionProps } from "./DecisionTools";
 import ZhihuSearch, { type ZhihuResult } from "./ZhihuSearch";
 import { QuoteExchangeEntry, QuoteExchangeFields, readQuoteExchange } from "./QuoteExchange";
 import "./zhihu-search.css";
@@ -91,7 +92,7 @@ function Recommendation({ comparison, quoteUpdate }: { comparison: ReturnType<ty
     <div className="recommendation-icon" aria-hidden>✳</div>
     <div className="recommendation-content">
       {preferred ? <>
-        <small>首选试卖市场</small><h3>{name}</h3>
+        <small>试卖前首选市场</small><h3>{name}</h3>
         <p>{reason} 报价数量用于判断证据覆盖。</p>
         <details className="recommendation-changes">
           <summary>什么情况会改选</summary>
@@ -235,6 +236,11 @@ function ManualEvidenceForm({ country, marketName, currency, imported, existing,
       savedFx = previousFx;
     }
     const price: EvidencePrice | undefined = kind === "price" && quotedAmount !== null ? {
+      ...(previousPrice?.sellerExcluded !== undefined ? { sellerExcluded: previousPrice.sellerExcluded } : {}),
+      ...(previousPrice?.reviewPending ? { reviewPending: true } : {}),
+      ...(previousPrice?.referenceOnly ? { referenceOnly: true } : {}),
+      ...(previousPrice?.matchNote ? { matchNote: previousPrice.matchNote } : {}),
+      ...(previousPrice?.checked ? { checked: previousPrice.checked } : {}),
       amount: quotedAmount, currency: priceCurrency, shipping,
       ...(shipping === "excluded" && shippingAmount !== null ? { shippingAmount } : {}),
       ...(shippingNote ? { shippingNote } : {}),
@@ -290,7 +296,7 @@ const evidenceSaveMessage = {
   session: "已更新本次比较。浏览器保存失败，刷新后可能丢失。",
 };
 
-interface Props {
+interface Props extends DecisionProps {
   analysis: Analysis;
   comparisonCountry?: string;
   productName: string;
@@ -311,12 +317,11 @@ type MarketResultProps = Pick<Props, "onCosts" | "onAddEvidence" | "onUpdateQuot
   assessment: ReturnType<typeof compareMarkets>["assessments"][number];
   evidence: Evidence[];
   selected: boolean;
-  recommendation: ReactNode;
   actual: number | null;
   onActual: (actual: number | null) => void;
 };
 
-function MarketResult({ assessment, evidence, selected, recommendation, actual, onActual, onCosts, onAddEvidence, onUpdateQuotes, evidenceSave, onEvidence, onFinding }: MarketResultProps) {
+function MarketResult({ assessment, evidence, selected, actual, onActual, onCosts, onAddEvidence, onUpdateQuotes, evidenceSave, onEvidence, onFinding }: MarketResultProps) {
   const [evidenceForm, setEvidenceForm] = useState<{ imported?: ZhihuResult } | null>(null);
   const [editingQuote, setEditingQuote] = useState<string | null>(null);
   const [showSearch, setShowSearch] = useState(false);
@@ -402,6 +407,7 @@ function MarketResult({ assessment, evidence, selected, recommendation, actual, 
             const editing = editingQuote === item.id;
             const editable = item.mode === "manual" && item.source !== "public-snapshot";
             return <>
+              {price.sellerExcluded && <p className="field-note">已由卖家排除，原始报价仍可查看。</p>}
               {price.matchNote && <p className="field-note">{price.matchNote}</p>}
               {priced.value !== null && price.currency.toUpperCase() !== costs.currency.toUpperCase() && price.fx &&
                 <p className="field-note">含运价折合 <strong>{amount(priced.value, costs.currency)}</strong> · 汇率日期 <time dateTime={price.fx.date}>{price.fx.date}</time>{price.fx.source === "manual" && " · 汇率为用户填报"}</p>}
@@ -423,7 +429,6 @@ function MarketResult({ assessment, evidence, selected, recommendation, actual, 
         </details>}
       </section>
     </div>
-    {selected && recommendation}
     {market.aiReview && <section className="ai-market-review" aria-label="AI 市场解读">
       <FindingLine label="哪条证据影响试卖决定" finding={market.aiReview.observation} onEvidence={onEvidence} onFinding={onFinding} />
       <p><strong>下一步核查</strong> {market.aiReview.nextCheck}</p>
@@ -491,7 +496,7 @@ function MarketResult({ assessment, evidence, selected, recommendation, actual, 
   </article>;
 }
 
-export default function MarketStep({ analysis, productName, onNewProduct, onInspect, comparisonCountry, actualAdCosts, onActualAdCost, onCosts, onAddEvidence, onUpdateQuotes, evidenceSave, onEvidence, onFinding, onBack }: Props) {
+export default function MarketStep({ product, notes, onNotes, onReview, analysis, productName, onNewProduct, onInspect, comparisonCountry, actualAdCosts, onActualAdCost, onCosts, onAddEvidence, onUpdateQuotes, evidenceSave, onEvidence, onFinding, onBack }: Props) {
   const { markets, evidence } = analysis;
   const comparison = compareMarkets(analysis);
   const context = analysis.modelAvailable ? decisionContext(analysis, comparison, actualAdCosts) : null;
@@ -572,10 +577,13 @@ export default function MarketStep({ analysis, productName, onNewProduct, onInsp
           </div>
         </fieldset>
         <p className="visually-hidden" role="status">正在查看{activeMarket.candidate.name}的报价与需求依据。</p>
+        {recommendation}
+        <DecisionTools product={product} notes={notes} onNotes={onNotes} onReview={onReview} analysis={analysis} market={activeMarket}
+          preferred={preferred?.candidate.name ?? null} saving={evidenceSave?.state === "saving"} onEvidence={onEvidence} />
         {context?.markets.some((market) => market.records.length > 0) &&
           <DecisionExplanation key={JSON.stringify(context)} context={context} onEvidence={onEvidence} />}
         {comparison.assessments.map((assessment) => <MarketResult key={assessment.market.candidate.country} assessment={assessment} evidence={evidence}
-          selected={activeMarket === assessment.market} recommendation={recommendation} actual={actualAdCosts[assessment.market.candidate.country] ?? null}
+          selected={activeMarket === assessment.market} actual={actualAdCosts[assessment.market.candidate.country] ?? null}
           onActual={(value) => onActualAdCost(assessment.market.candidate.country, value)}
           onCosts={updateCosts} onAddEvidence={addEvidence} onUpdateQuotes={updateQuotes} evidenceSave={evidenceSave}
           onEvidence={onEvidence} onFinding={onFinding} />)}

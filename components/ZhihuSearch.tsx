@@ -14,7 +14,10 @@ export interface ZhihuResult {
 
 interface Props {
   candidate: Candidate;
-  onSelect: (result: ZhihuResult) => void;
+  onSelect?: (result: ZhihuResult) => void;
+  initialQuery?: string;
+  initialScope?: Scope;
+  regionId?: string;
 }
 
 type Scope = "web" | "community";
@@ -36,9 +39,9 @@ function readResults(data: unknown): ZhihuResult[] {
   });
 }
 
-export default function ZhihuSearch({ candidate, onSelect }: Props) {
-  const [scope, setScope] = useState<Scope>("web");
-  const [query, setQuery] = useState(candidate.queryTerms[0]?.slice(0, 240) ?? "");
+export default function ZhihuSearch({ candidate, onSelect, initialQuery, initialScope = "web", regionId }: Props) {
+  const [scope, setScope] = useState<Scope>(initialScope);
+  const [query, setQuery] = useState((initialQuery ?? candidate.queryTerms[0] ?? "").slice(0, 240));
   const [state, setState] = useState<{ results?: ZhihuResult[]; error?: string }>({});
   const [busy, setBusy] = useState(false);
   const pending = useRef<AbortController | null>(null);
@@ -84,7 +87,7 @@ export default function ZhihuSearch({ candidate, onSelect }: Props) {
     }
   }
 
-  return <div className="zhihu-search" id={`zhihu-search-${candidate.country}`}>
+  return <div className="zhihu-search" id={regionId ?? `zhihu-search-${candidate.country}`}>
     <form className="manual-form zhihu-search-form" onSubmit={search} aria-label={`${candidate.name} 知乎检索`}>
       <h4>知乎检索</h4>
       <label>检索范围
@@ -106,7 +109,7 @@ export default function ZhihuSearch({ candidate, onSelect }: Props) {
         <span className="badge">{isZhihuCommunity(result) ? "知乎社区 · 卖家经验" : searchSourceLabel[result.source]}</span>
         <a href={result.url} target="_blank" rel="noreferrer">{result.title}</a>
         <p>{result.content}</p>
-        <button type="button" className="text-button" onClick={() => onSelect(result)}>用这条结果填表</button>
+        {onSelect && <button type="button" className="text-button" onClick={() => onSelect(result)}>用这条结果填表</button>}
       </li>)}
     </ul>}
   </div>;

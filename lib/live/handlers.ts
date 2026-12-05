@@ -2,6 +2,7 @@ import { demoAnalyze, demoPropose } from "../demo";
 import { liveAnalyze, livePropose } from "./analysis";
 import { ProviderError, providerConfig, searchConfig } from "./providers";
 import { analyzeInput, errorResponse } from "./requests";
+import { applyQuoteCaveats } from "../quote-review";
 import { withReviewedSnapshot } from "./reviewed-snapshot";
 import { withStorefrontPrices } from "./storefront";
 import { explainMarkets, refineQueries } from "./market-ai";
@@ -44,9 +45,10 @@ export async function handleAnalyze(request: Request, env: ServiceEnvironment = 
         market.rationale.text = "先补齐当地买家反馈、零售报价、单件运费和每单成本，再评估试卖。";
       }
     }
-    if (forceManual) return Response.json(withReviewedSnapshot(result, researchProduct));
+    if (forceManual) return Response.json(applyQuoteCaveats(withReviewedSnapshot(result, researchProduct), researchProduct));
     const enriched = await withStorefrontPrices(withReviewedSnapshot(result, researchProduct), researchProduct);
-    return Response.json(config ? await explainMarkets(config, researchProduct, enriched) : enriched);
+    const analyzed = config ? await explainMarkets(config, researchProduct, enriched) : enriched;
+    return Response.json(applyQuoteCaveats(analyzed, researchProduct));
   } catch (error) {
     return errorResponse(error);
   }

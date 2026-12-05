@@ -1,0 +1,44 @@
+.case-entry { margin-top: 1rem; }
+.decision-tools { margin: 1.25rem 0 1.5rem; border: 1px solid var(--line); border-radius: 18px; background: #fff; overflow: hidden; }
+.market-comparison > .recommendation { margin: 1rem 0 0; }
+.decision-tabs { display: flex; gap: .35rem; flex-wrap: wrap; border-bottom: 1px solid var(--line); padding: .5rem .8rem; background: var(--surface); }
+.decision-tabs button { background: transparent; color: var(--muted); border: 1px solid transparent; padding: .55rem .85rem; min-height: 42px; font: inherit; font-weight: 650; border-radius: 9px; cursor: pointer; }
+.decision-tabs button[aria-pressed="true"] { color: #32298e; background: #fff; border-color: #d3d0ef; box-shadow: 0 1px 3px #29204a12; }
+.decision-content { padding: clamp(1rem, 2.4vw, 1.75rem); }
+.decision-content h3 { color: var(--ink); margin: 0 0 .75rem; font-size: 1.25rem; }
+.decision-content h4 { margin: .2rem 0; }
+.decision-content p { margin: .65rem 0; line-height: 1.6; }
+.decision-content .field-note, .decision-content small { color: var(--muted); }
+.decision-content label:not(.decision-check) { display: grid; gap: .35rem; min-width: 0; font-size: .94rem; font-weight: 600; }
+.decision-content input:not([type="checkbox"]), .decision-content select { width: 100%; min-width: 0; min-height: 42px; padding: .5rem .65rem; border: 1px solid #c9ccda; border-radius: 8px; background-color: white; color: var(--ink); font: inherit; }
+.decision-content .decision-select { max-width: 760px; }
+.decision-scenarios, .source-pair, .decision-fields, .trial-markets, .trial-fields { display: grid; gap: .7rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.decision-scenarios { margin: .8rem 0; }
+.decision-scenario, .trial-conclusion { display: grid; align-content: start; gap: .3rem; padding: .9rem 1rem; background: #f3f4fc; border-radius: 10px; color: var(--ink); }
+.decision-scenario strong { font-size: 1.2rem; }
+.decision-scenario span, .decision-scenario small, .source-pair small { font-size: .875rem; }
+.decision-detail, .decision-entry { margin-top: .75rem; }
+.decision-actions, .decision-check { display: flex; gap: .8rem; align-items: center; flex-wrap: wrap; margin: .75rem 0; }
+.decision-check input { width: 1.1rem; height: 1.1rem; }
+.decision-verification { border-top: 1px solid var(--line); margin-top: .9rem; padding-top: .9rem; }
+.source-pair { grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); padding-top: .2rem; }
+.source-pair > div, .trial-market { min-width: 0; padding: .8rem; border: 1px solid var(--line); border-radius: 10px; overflow-wrap: anywhere; }
+.source-pair a, .decision-method a { color: #3e389c; font-weight: 600; }
+.source-pair blockquote { margin: .5rem 0; line-height: 1.4; }
+.trial-markets { grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); margin-top: .8rem; }
+.trial-market legend { padding: 0 .2rem; font-weight: 700; }
+.trial-state { font-weight: 650; }
+.positive { color: #126346; }
+.minimum-orders { max-width: 19rem; margin-top: .7rem; }
+.decision-fields { margin: .75rem 0; }
+.decision-method { margin: .85rem 0 0; }
+.decision-method summary { cursor: pointer; font-weight: 650; color: var(--brand-dark); padding: .4rem 0; }
+.decision-content :focus-visible, .decision-tabs button:focus-visible { outline: 3px solid #5a50dc; outline-offset: 2px; }
+@media (max-width: 620px) {
+  .decision-tabs { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .2rem; padding: .35rem; }
+  .decision-tabs button { font-size: .875rem; padding: .4rem .15rem; }
+  .decision-fields, .trial-markets { grid-template-columns: 1fr; }
+  .decision-scenario { padding: .75rem; }
+  .decision-scenario strong { font-size: 1.05rem; }
+  .decision-content input:not([type="checkbox"]), .decision-content select { font-size: 1rem; }
+}
