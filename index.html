@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>BatchHop 项目演示｜一台宠物饮水器，在德国卖 49 欧元，值得发货吗？</title>
+  <meta name="description" content="用 1 分 57 秒看 BatchHop 如何核对饮水器规格、比较德国市场的两条报价，再用知乎上的维修经验估算随箱附泵的成本。">
+  <meta property="og:title" content="BatchHop · 出海试卖工作台｜项目演示">
+  <meta property="og:description" content="一台宠物饮水器，在德国卖 49 欧元，值得发货吗？">
+  <meta property="og:image" content="https://zctyq.github.io/where-to-sell/poster.jpg">
+  <meta name="theme-color" content="#f6f7fb">
+  <link rel="icon" href="./icon.png">
+  <style>
+    *{box-sizing:border-box}
+    :root{font:normal 16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;color:#191934;background:#f6f7fb;--violet:#4d43de;--muted:#62657d}
+    body{margin:0;padding:0 24px 26px}
+    main{width:min(1160px,100%,max(780px,calc((100svh - 202px)*1.77778)));margin:auto}
+    header,footer,.brand,a,.duration{display:flex;align-items:center}
+    header,footer{justify-content:space-between;gap:12px}
+    header{height:80px}
+    .brand{margin:0;gap:9px;font-size:15px;font-weight:500;white-space:nowrap}
+    .brand span{margin-left:8px;padding-left:16px;border-left:1px solid #d8d9e5;color:#525470}
+    .mark{width:32px;height:32px}.word{width:100px;height:auto}
+    a{color:inherit;text-decoration:none;gap:5px}
+    a:hover{text-decoration:underline;text-underline-offset:4px}
+    header a{color:var(--violet);font-size:14px;font-weight:600;min-height:44px}
+    .stage{position:relative;aspect-ratio:16/9;background:#16172d;border-radius:16px;overflow:hidden;box-shadow:0 2px 5px #221f4810,0 12px 32px #28285a0c}
+    video{width:100%;height:100%;display:block;object-fit:contain;outline-offset:-4px}
+    button{border:0;background:transparent;font:inherit;color:inherit;cursor:pointer;padding:0}
+    button:focus-visible,a:focus-visible{outline:3px solid #645df0;outline-offset:3px}
+    .start{position:absolute;inset:0;width:100%;height:100%;place-items:center;display:grid;outline-offset:-5px!important}
+    [hidden]{display:none!important}
+    .start span{width:clamp(46px,6.4vw,78px);aspect-ratio:1;border-radius:50%;display:grid;place-items:center;background:var(--violet);color:white;box-shadow:0 6px 24px #493fc241,0 0 0 5px #ffffffa6;transition:transform .18s, background-color .18s}
+    .start svg{width:42%;margin-left:5%}
+    @media(hover:hover){.start:hover span{transform:scale(1.06);background:#3f35c7}}
+    nav{display:grid;grid-template-columns:repeat(4,1fr);gap:18px;margin-top:24px}
+    nav button{display:flex;align-items:center;justify-content:flex-start;gap:10px;font-size:15px;font-weight:550;min-height:48px;border-top:3px solid #dedfeb;text-align:left;padding:4px 0 0}
+    nav time{color:var(--muted);font-size:13px;font-weight:500;font-variant-numeric:tabular-nums}
+    nav button[aria-current],nav button:hover{color:var(--violet);border-color:var(--violet)}
+    nav button[aria-current] time{color:inherit}
+    footer{font-size:13px;color:var(--muted);margin-top:10px}
+    footer a{min-height:40px}
+    .duration{gap:8px;font-variant-numeric:tabular-nums}
+    .duration b{font-weight:400;color:#b5b7ca}
+    #error{color:#952e26;margin:14px 0}
+    @media(max-width:800px){
+      body{padding:0 16px 16px}
+      header{height:66px}.brand{gap:7px;font-size:13px}.brand span{padding-left:10px;margin-left:3px}
+      .mark{height:26px;width:26px}.word{width:84px}header a{font-size:13px}
+      .stage{border-radius:10px}nav{grid-template-columns:repeat(2,1fr);gap:8px 14px;margin-top:20px}
+      nav button{font-size:14px;gap:8px;min-height:46px}nav time,footer{font-size:12px}
+    }
+    @media(max-width:520px){.stage{margin:0 -16px;border-radius:0}.start span{width:40px;box-shadow:0 4px 13px #493fc245,0 0 0 3px #ffffffbc}footer{margin-top:14px}}
+    @media(max-width:340px){.brand span{display:none}nav button{gap:5px;font-size:13px}}
+    @media(prefers-reduced-motion:reduce){.start span{transition:none}}
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1 class="brand"><img class="mark" src="./icon.png" alt=""><img class="word" src="./wordmark.svg" alt="BatchHop"><span>项目演示</span></h1>
+      <a href="https://where-to-sell-mvp.steepbow7.chatgpt.site/" target="_blank" rel="noopener noreferrer">体验工作台 <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 13 13 3M4 3h9v9"/></svg></a>
+    </header>
+    <div class="stage">
+      <video id="movie" controls playsinline preload="metadata" poster="./poster.jpg" aria-label="BatchHop 演示，德国宠物饮水器报价核查和售后成本比较" src="./batchhop.mp4">
+        <track src="./zh.vtt" kind="captions" srclang="zh-CN" label="简体中文">
+        <a href="./batchhop.mp4">打开演示视频</a>
+      </video>
+      <button class="start" type="button" aria-label="播放视频" hidden><span><svg viewBox="0 0 28 30" fill="currentColor" aria-hidden="true"><path d="M4 3.7a2 2 0 0 1 3-1.74l19 11.3a2 2 0 0 1 0 3.48L7 28.04a2 2 0 0 1-3-1.74Z"/></svg></span></button>
+    </div>
+    <p id="error" role="alert" hidden>视频暂时无法播放，请试试下方的「打开原片」。</p>
+    <nav aria-label="跳转到视频章节" hidden>
+      <button type="button" data-start="0" aria-current="true"><time datetime="PT0S">00:00</time>确认商品规格</button>
+      <button type="button" data-start="23.5"><time datetime="PT24S">00:24</time>核对当地报价</button>
+      <button type="button" data-start="44.35"><time datetime="PT44S">00:44</time>判断能否试卖</button>
+      <button type="button" data-start="75.75"><time datetime="PT76S">01:16</time>测算售后成本</button>
+    </nav>
+    <footer>
+      <span class="duration">01:57 <b>·</b> 1080p <b>·</b> 中文配音及字幕</span>
+      <a href="./batchhop.mp4" target="_blank" rel="noopener">打开原片 <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 13 13 3M4 3h9v9"/></svg></a>
+    </footer>
+  </main>
+  <script>
+    const movie = document.getElementById('movie');
+    const playButton = document.querySelector('.start');
+    const nav = document.querySelector('nav');
+    const chapters = Array.from(nav.children);
+    const error = document.getElementById('error');
+    function reveal() {
+      playButton.hidden = true;
+      movie.controls = true;
+    }
+    function failed() {
+      reveal();
+      error.hidden = false;
+    }
+    function playAt(time) {
+      reveal();
+      if (time !== undefined) movie.currentTime = time;
+      movie.play().catch(e => { if (e.name !== 'AbortError' && e.name !== 'NotAllowedError') failed(); });
+    }
+    if (!movie.error && movie.canPlayType('video/mp4')) {
+      movie.controls = false;
+      playButton.hidden = false;
+      nav.hidden = false;
+      playButton.addEventListener('click', () => playAt());
+      chapters.forEach(button => button.addEventListener('click', () => playAt(Number(button.dataset.start))));
+      movie.addEventListener('timeupdate', () => {
+        let current = chapters[0];
+        chapters.forEach(button => { if (movie.currentTime >= Number(button.dataset.start)) current = button; });
+        chapters.forEach(button => {
+          if (button === current) button.setAttribute('aria-current', 'true');
+          else button.removeAttribute('aria-current');
+        });
+      });
+      movie.addEventListener('playing', () => { reveal(); error.hidden = true; });
+      movie.addEventListener('error', failed);
+    }
+  </script>
+</body>
+</html>
